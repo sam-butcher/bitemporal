@@ -12,6 +12,7 @@ from .errors import (
                      InvalidFactError,
                      ModelError,
                      OverlapError,
+                     SchemaMismatchError,
 )
 from .fact_base import FactBase, Snapshot, open_driver
 from .fields import Field
@@ -31,5 +32,5 @@ __all__ = [
     "Version", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant",
     "Clock", "SystemClock", "FixedClock",
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",
-    "OverlapError", "ClockSkewError", "ConcurrentWriteError",
+    "OverlapError", "ClockSkewError", "ConcurrentWriteError", "SchemaMismatchError",
 ]

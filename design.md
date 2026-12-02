@@ -96,7 +96,7 @@ Model-definition validation, done when the class is created:
 
 **Instances are immutable.** Entity and fact instances can't be changed after creation: a fact changes by writing a new version, and an entity by inserting it again.
 
-**Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, has at least one subject, and has the timestamps), and builds the Python class at runtime. The string API (§5.4) uses this.
+**Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, has at least one subject, and has the timestamps), and builds the Python class at runtime, along with classes for any entity types its roles need that the model lacks. Annotations such as `@card` and `@key` can't be queried, so it reads the database's exported schema. Only the shapes the library itself defines are accepted; anything else raises `SchemaMismatchError`. Built classes join the fact base's model, so each is built once. The string API (§5.4) uses this.
 
 `fb.migrate()` diffs the model against the live schema. It applies additive changes and refuses destructive ones unless `allow_destructive=True`.
 
@@ -307,7 +307,7 @@ Every write returns a `WriteResult`. A write that changes nothing (§4.1) return
 
 ### 5.4 Strings instead of classes
 
-Everywhere a class is accepted, the TypeQL type name is accepted too: `fb.get("employment", employee=alex, valid_at=t)`. The class is resolved from the registry, or with `Fact.from_schema`. This serves users who don't want to declare classes for a schema that already exists.
+Everywhere a fact class is accepted, its TypeQL label is accepted too: `fb.get("employment", employee=alex, valid_at=t)`. The class is the model's, or else is built with `Fact.from_schema`. Only labels are accepted, never Python class names. This serves users who don't want to declare classes for a schema that already exists.
 
 ### 5.5 Queries across timelines
 
@@ -359,7 +359,8 @@ bitemporal/
   values.py       checking and normalising scalar values (types, time zones, finiteness)
   records.py      Ref, the Key, Subject and Role markers, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
   model.py        Model: the entity and fact types one fact base manages
-  schema.py       TypeQL define generation, introspection (from_schema, v0.2), migrate/diff (v0.3)
+  schema.py       TypeQL define generation, migrate/diff (v0.3)
+  introspection.py  building classes from a database's schema: from_schema (v0.2)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   splice.py       Replace, Patch, Retract, UNSET; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   queries.py      every TypeQL query the library sends; literal formatting

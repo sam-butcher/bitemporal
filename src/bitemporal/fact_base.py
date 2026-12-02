@@ -202,7 +202,7 @@ class FactBase:
         ``where=(F.daily_rate > 200) & (F.note == "x")``. ``match=`` is a raw TypeQL pattern in which
         ``$f`` is the fact: ``match='$f links (employer: $c); $c has name "Acme";'``.
         """
-        return searching.find(self._ctx, self.model.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
+        return searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
                               filters=filters, where=where, match=match)
 
     def snapshot(self, *, valid_at: datetime, known_at: datetime | None = None) -> Snapshot:
@@ -223,7 +223,7 @@ class FactBase:
         ``known_at=(then, now)`` (``now=None`` meaning now), the ``(then, now)`` pair of versions, either
         of which may be None."""
         then, now = known_at
-        return searching.diff(self._ctx, self.model.fact_type(fact_type), valid_at=valid_at, then=then, now=now)
+        return searching.diff(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, then=then, now=now)
 
     def changes(self, *, system_at: datetime) -> Revision:
         """Audit: every version, of every fact type, closed or opened at exactly ``system_at``."""
@@ -297,7 +297,7 @@ class Snapshot:
     def find(self, fact_type: type[Fact] | str, *, where: Condition | None = None, match: str | None = None,
              **filters: Any) -> list[Version[Any]]:
         """:meth:`FactBase.find` at the snapshot's point."""
-        return searching.find(self._ctx, self._ctx.model.fact_type(fact_type), valid_at=self._valid_at,
+        return searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=self._valid_at,
                               known_at=self._known_at, filters=filters, where=where, match=match)
 
     def facts_about(self, entity: Entity | Ref[Any]) -> list[Version[Any]]:

@@ -29,5 +29,9 @@ class ClockSkewError(BitemporalError):
     """The write's system time is not later than the timeline's latest system time."""
 
 
+class SchemaMismatchError(ModelError):
+    """A type in the database's schema isn't one this library could have defined, so no class can be built for it."""
+
+
 class ConcurrentWriteError(BitemporalError):
     """TypeDB rejected the commit because a concurrent transaction changed the same data."""

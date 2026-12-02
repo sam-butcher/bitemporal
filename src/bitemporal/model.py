@@ -56,12 +56,17 @@ class Model:
                         f"{field.value_type.__name__} in {record_type.__name__}; TypeQL attribute types are global")
         return value_types
 
+    def with_types(self, types: Iterable[type]) -> Model:
+        """This model with more types in it."""
+        return Model([*self.entities.values(), *self.facts.values(), *types])
+
     def fact_type(self, which: type[Fact] | str) -> type[Fact]:
+        """The model's fact type: the class itself, or the one with TypeQL label ``which``."""
         if isinstance(which, str):
-            for fact_type in self.facts.values():
-                if which in (fact_type.typeql_label, fact_type.__name__):
-                    return fact_type
-            raise ModelError(f"no fact type named '{which}' in this model")
+            try:
+                return self.facts[which]
+            except KeyError:
+                raise ModelError(f"no fact type '{which}' in this model") from None
         if self.facts.get(getattr(which, "typeql_label", "")) is not which:
             raise ModelError(f"{which!r} is not a fact type in this model")
         return which

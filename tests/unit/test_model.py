@@ -159,7 +159,9 @@ def test_model_collects_players_and_supertypes():
     assert set(m.entities) == {"person", "organisation", "company", "charity", "government"}
     assert m.facts == {"employment": Employment}
     assert m.attributes["daily-rate"] is float
-    assert m.fact_type("employment") is Employment and m.fact_type("Employment") is Employment
+    assert m.fact_type("employment") is Employment
+    with pytest.raises(ModelError, match="no fact type 'Employment'"):  # TypeQL labels only
+        m.fact_type("Employment")
 
 
 def test_model_rejects_attribute_type_conflicts():

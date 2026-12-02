@@ -12,6 +12,7 @@ from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver
 from .clock import Clock
+from .introspection import types_from_schema
 from .model import Model
 from .records import Fact, TimelineKey, coerce_subjects
 from .values import utc_instant
@@ -29,9 +30,17 @@ class Context:
         with _driver.transaction(self.driver, self.database, transaction_type) as tx:
             yield tx
 
+    def fact_type(self, which: type[Fact] | str) -> type[Fact]:
+        """The model's fact type for a class or a TypeQL label. A label the model lacks is built from the
+        database's schema, and the model grows to include it and the entity types its roles need."""
+        if isinstance(which, str) and which not in self.model.facts:
+            schema = _driver.type_schema(self.driver, self.database)
+            self.model = self.model.with_types(types_from_schema(schema, which, self.model))
+        return self.model.fact_type(which)
+
     def timeline_key(self, fact_type: type[Fact] | str, subjects: Mapping[str, Any]) -> TimelineKey[Any]:
         """Identify a timeline of one of the model's fact types, checking its subjects."""
-        fact_class = self.model.fact_type(fact_type)
+        fact_class = self.fact_type(fact_type)
         refs = coerce_subjects(fact_class, subjects)
         for ref in refs.values():
             self.model.check_entity(ref.type)

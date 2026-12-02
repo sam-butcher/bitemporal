@@ -45,6 +45,11 @@ def rows(tx: Transaction, query: str) -> list[ConceptRow]:
     return list(tx.query(query).resolve().as_concept_rows())
 
 
+def type_schema(driver: Driver, database: str) -> str:
+    """The database's types as canonical ``define`` text, annotations included."""
+    return driver.databases.get(database).type_schema()
+
+
 def commit(tx: Transaction) -> None:
     """Commit, turning an isolation conflict into :class:`ConcurrentWriteError`."""
     try:

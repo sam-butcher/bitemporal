@@ -19,7 +19,7 @@ import contextlib
 import typing
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Generic, TypeVar
 
 from .errors import InvalidFactError, ModelError
 from .fields import (
@@ -39,6 +39,9 @@ from .fields import (
 )
 from .tql import FragmentsDescriptor
 from .values import coerce_value
+
+if TYPE_CHECKING:
+    from .fact_base import FactBase
 
 # --------------------------------------------------------------------------- references
 
@@ -295,6 +298,13 @@ class Fact(_Record):
 
     tql: ClassVar[FragmentsDescriptor] = FragmentsDescriptor()
     """TypeQL fragments about this fact type, for writing your own queries: ``Employment.tql.holds_at(...)``."""
+
+    @staticmethod
+    def from_schema(fact_base: FactBase, label: str) -> type[Fact]:
+        """The fact type with TypeQL label ``label`` in ``fact_base``: its model's class, or else one built
+        from the database's schema and kept in the fact base's model. Raises :class:`SchemaMismatchError`
+        if the type isn't one this library could have defined."""
+        return fact_base._ctx.fact_type(label)
 
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
         if any(issubclass(b, Fact) and b is not Fact for b in cls.__bases__):
