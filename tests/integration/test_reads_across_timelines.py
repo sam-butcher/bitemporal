@@ -134,5 +134,5 @@ def test_fragments_in_a_raw_query(scenario):
           {Employment.tql.holds_as_of("$e", MAR_25, PAYROLL_RUN)}
         fetch {{ "employee": $p.full-name, "rate": $e.daily-rate }};
     """
-    assert sorted(fb.query(query), key=str) == [
+    assert sorted(fb.query(query), key=lambda row: row["employee"]) == [
         {"employee": "Alex Smith", "rate": 211.0}, {"employee": "Sam Jones", "rate": 300.0}]
