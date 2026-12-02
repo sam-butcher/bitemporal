@@ -1,8 +1,7 @@
 """Timelines: all the versions of one fact.
 
-:class:`TimelineTransaction` reads and writes one timeline inside a transaction it is given and never
-commits, so several changes can later share one transaction (design §4.5). :class:`TimelineHandle` is
-the public handle, which opens a transaction per call.
+:class:`Timeline` is a timeline's versions as believed at one system time. :class:`TimelineHandle` is
+the public handle on one timeline: its reads, and its writes, each committed in a transaction of its own.
 """
 
 from __future__ import annotations
@@ -11,33 +10,19 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Any, Generic, overload
 
-from typedb.driver import Transaction, TransactionType
+from typedb.driver import TransactionType
 
-from . import _driver, queries
+from . import queries
 from ._context import Context
-from .errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, InvalidFactError, OverlapError
-from .fields import Cardinality, FieldInfo
-from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
-from .model import Model
+from .errors import OverlapError
+from .interval import UNTIL_NEXT_CHANGE, UntilNextChange
 from .reading import VersionReader
-from .records import Content, FactT, Ref, TimelineKey, coerce_content
+from .records import FactT, Ref, TimelineKey
 from .results import Version, WriteResult
-from .splice import (
-    UNSET,
-    Change,
-    NewVersion,
-    OnGap,
-    Patch,
-    Replace,
-    Retract,
-    StoredVersion,
-    WritePlan,
-    plan_splice,
-    resolve_window,
-)
+from .splice import OnGap
+from .transaction import Transaction
 from .values import utc_instant
 
-# --------------------------------------------------------------------------- the versions of a timeline
 
 class Timeline(Sequence[Version[FactT]]):
     """A timeline's versions as believed at one system time, in valid-time order. What ``history()`` returns.
@@ -88,79 +73,6 @@ class Timeline(Sequence[Version[FactT]]):
         return rows
 
 
-# --------------------------------------------------------------------------- inside a transaction
-
-class TimelineTransaction:
-    """One timeline, read and written inside a transaction that the caller commits."""
-
-    def __init__(self, tx: Transaction, model: Model, timeline: TimelineKey[Any]):
-        self._tx = tx
-        self._model = model
-        self._timeline = timeline
-        self._fact_type = timeline.fact_type
-
-    # ------------------------------------------------------------------ reading
-
-    def read_versions(self, *filter_patterns: str) -> list[Version[Any]]:
-        """The timeline's versions that pass every filter (TypeQL patterns on ``$f``), in no particular order."""
-        reader = VersionReader(self._tx, self._model)
-        return reader.read(self._fact_type, [queries.timeline_pattern(self._timeline), *filter_patterns])
-
-    def latest_system_time(self) -> datetime | None:
-        """The latest system time recorded on the timeline, or None if it has no versions."""
-        for row in _driver.rows(self._tx, queries.latest_system_time_query(self._timeline)):
-            latest = row.get("latest")
-            if latest is not None:
-                return _driver.from_driver_value(latest.try_get_value())
-        return None
-
-    # ------------------------------------------------------------------ writing
-
-    def apply_change(self, change: Change, valid_from: datetime | None, valid_to: ValidTo,
-                     now: datetime) -> WriteResult:
-        """Write one change at system time ``now`` (design §4.2), without committing."""
-        self._check_clock(now)
-        current = [StoredVersion(version.iid, version.fact.content(), version.valid)
-                   for version in self.read_versions(queries.current_pattern())]
-        window = resolve_window(current, valid_from, valid_to)
-        plan = WritePlan() if window is None else plan_splice(current, change, window)
-        if plan.is_empty:
-            return WriteResult(at=now, superseded=0, asserted=0)
-        self._validate_new_versions(plan.inserts)
-        self._write(plan, now)
-        self._check_no_overlaps()
-        return WriteResult(at=now, superseded=len(plan.closes), asserted=len(plan.inserts))
-
-    def _check_clock(self, now: datetime) -> None:
-        latest = self.latest_system_time()
-        if latest is not None and now <= latest:
-            raise ClockSkewError(f"system time {now.isoformat()} is not after this timeline's latest system time "
-                                 f"{latest.isoformat()}")
-
-    def _validate_new_versions(self, new_versions: Sequence[NewVersion]) -> None:
-        for version in new_versions:
-            fact = self._fact_type(**self._timeline.subjects, **version.content)
-            for ref in fact.referenced_entities():
-                self._model.check_entity(ref.type)
-
-    def _write(self, plan: WritePlan, now: datetime) -> None:
-        query, refs = queries.splice_query(self._timeline, plan.closes, plan.inserts, now)
-        if not _driver.rows(self._tx, query):
-            self._raise_missing_entity(refs)
-
-    def _raise_missing_entity(self, refs: Sequence[Ref[Any]]) -> None:
-        for ref in refs:
-            if not _driver.rows(self._tx, queries.entity_exists_query(ref)):
-                raise EntityNotFoundError(f"{ref!r} does not exist")
-        raise ConcurrentWriteError("a version being superseded changed during the write; re-run it")
-
-    def _check_no_overlaps(self) -> None:
-        if _driver.rows(self._tx, queries.overlapping_versions_query(self._timeline)):
-            raise OverlapError(f"the write would leave overlapping current versions of {self._timeline!r}")
-
-
-# --------------------------------------------------------------------------- the public handle
-
 class TimelineHandle(Generic[FactT]):
     """All the versions of one fact that share the same subjects."""
 
@@ -179,65 +91,29 @@ class TimelineHandle(Generic[FactT]):
     def __repr__(self) -> str:
         return f"TimelineHandle({self._timeline!r})"
 
-    # ------------------------------------------------------------------ writes
+    # ------------------------------------------------------------------ writes, each in a transaction of its own
 
     def put(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
             **content: Any) -> WriteResult:
-        """Replace: over ``[valid_from, valid_to)`` the fact's content becomes ``content``.
-
-        ``valid_to`` defaults to ``UNTIL_NEXT_CHANGE``: the end of the version covering ``valid_from``.
-        Pass ``valid_to=None`` to mean "from ``valid_from`` onwards, overriding everything later".
-        """
-        values = coerce_content(self.fact_type, content, partial=False)
-        return self._write(Replace(values), valid_from, valid_to)
+        """Replace over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.put`."""
+        with Transaction(self._ctx) as tx:
+            return tx.writer(self._timeline).put(valid_from=valid_from, valid_to=valid_to, **content)
 
     def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
               on_gap: OnGap = "error", **delta: Any) -> WriteResult:
-        """Patch: every version overlapping ``[valid_from, valid_to)`` gets ``delta`` applied.
-
-        Pass ``UNSET`` (or ``None``) to clear an optional field, or a sequence field. Patching valid time
-        that no version covers raises :class:`GapError`, unless ``on_gap="skip"``.
-        """
-        if not delta:
-            raise InvalidFactError("patch needs at least one field to change")
-        values = coerce_content(self.fact_type, self._resolve_clears(delta), partial=True)
-        return self._write(Patch(values, on_gap), valid_from, valid_to)
-
-    def _resolve_clears(self, delta: Content) -> dict[str, Any]:
-        """Replace ``UNSET`` and ``None`` with the field's empty value: None, or an empty list."""
-        fields = self.fact_type.content_fields()
-        return {name: _empty_value(fields[name]) if name in fields and (value is UNSET or value is None) else value
-                for name, value in delta.items()}
+        """Patch over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.patch`."""
+        with Transaction(self._ctx) as tx:
+            return tx.writer(self._timeline).patch(valid_from=valid_from, valid_to=valid_to, on_gap=on_gap, **delta)
 
     def end(self, at: datetime) -> WriteResult:
-        """End the fact at ``at``: retract it over ``[at, ∞)``. ``at`` is the first instant it no longer holds."""
-        return self.retract(valid_from=at, valid_to=None)
+        """End the fact at ``at``, committed at once. See :meth:`TimelineWriter.end`."""
+        with Transaction(self._ctx) as tx:
+            return tx.writer(self._timeline).end(at)
 
     def retract(self, *, valid_from: datetime | None = None, valid_to: datetime | None = None) -> WriteResult:
-        """Retract: the timeline says nothing over ``[valid_from, valid_to)``.
-
-        With no arguments, retract everything (e.g. a fact recorded against the wrong subject).
-        ``valid_to`` can't be given without ``valid_from``.
-        """
-        if valid_from is None and valid_to is not None:
-            raise InvalidFactError("valid_to needs a valid_from; with neither, the whole timeline is retracted")
-        return self._write(Retract(), valid_from, valid_to)
-
-    def _write(self, change: Change, valid_from: datetime | None,
-               valid_to: datetime | UntilNextChange | None) -> WriteResult:
-        start = None if valid_from is None else utc_instant(valid_from, "valid_from")
-        end = self._valid_to_instant(valid_to)
-        now = self._ctx.now()
-        with self._ctx.transaction(TransactionType.WRITE) as tx:
-            result = TimelineTransaction(tx, self._ctx.model, self._timeline).apply_change(change, start, end, now)
-            if result.superseded or result.asserted:
-                _driver.commit(tx)
-        return result
-
-    def _valid_to_instant(self, valid_to: datetime | UntilNextChange | None) -> ValidTo:
-        if valid_to is None or isinstance(valid_to, UntilNextChange):
-            return valid_to
-        return utc_instant(valid_to, "valid_to")
+        """Retract over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.retract`."""
+        with Transaction(self._ctx) as tx:
+            return tx.writer(self._timeline).retract(valid_from=valid_from, valid_to=valid_to)
 
     # ------------------------------------------------------------------ reads
 
@@ -267,8 +143,6 @@ class TimelineHandle(Generic[FactT]):
 
     def _read(self, *filter_patterns: str) -> list[Version[FactT]]:
         with self._ctx.transaction(TransactionType.READ) as tx:
-            return TimelineTransaction(tx, self._ctx.model, self._timeline).read_versions(*filter_patterns)
+            reader = VersionReader(tx, self._ctx.model)
+            return reader.read(self.fact_type, [queries.timeline_pattern(self._timeline), *filter_patterns])
 
-
-def _empty_value(fact_field: FieldInfo) -> Any:
-    return () if fact_field.cardinality is Cardinality.MANY else None

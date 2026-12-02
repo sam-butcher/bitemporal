@@ -24,9 +24,10 @@ from .records import Content
 
 
 @dataclass(frozen=True)
-class StoredVersion:
-    """A current version of a timeline, as read from the database."""
-    iid: str
+class CurrentVersion:
+    """A current version of a timeline: one read from the database (``id`` is its IID), or one that an
+    earlier change in the same transaction added."""
+    id: str
     content: Content
     valid: Interval
 
@@ -74,6 +75,15 @@ class Retract:
 Change = Replace | Patch | Retract
 
 
+def values_written(change: Change) -> Content:
+    """The field values a change itself supplies: Replace's content, Patch's delta, nothing for Retract."""
+    if isinstance(change, Replace):
+        return change.content
+    if isinstance(change, Patch):
+        return change.delta
+    return {}
+
+
 @dataclass(frozen=True)
 class NewVersion:
     content: Content
@@ -92,7 +102,7 @@ class WritePlan:
 
 # --------------------------------------------------------------------------- resolving the window
 
-def end_of_change(current: Sequence[StoredVersion], start: datetime) -> datetime | None:
+def end_of_change(current: Sequence[CurrentVersion], start: datetime) -> datetime | None:
     """Where ``UNTIL_NEXT_CHANGE`` ends for a write from ``start``: the end of the version covering
     ``start``; failing that, the start of the next version; failing that, open."""
     for version in current:
@@ -102,12 +112,12 @@ def end_of_change(current: Sequence[StoredVersion], start: datetime) -> datetime
     return min(later_starts) if later_starts else None
 
 
-def earliest_start(current: Sequence[StoredVersion]) -> datetime | None:
+def earliest_start(current: Sequence[CurrentVersion]) -> datetime | None:
     """The start of the earliest version, or None for an empty timeline."""
     return min((version.valid.start for version in current), default=None)
 
 
-def resolve_window(current: Sequence[StoredVersion], valid_from: datetime | None,
+def resolve_window(current: Sequence[CurrentVersion], valid_from: datetime | None,
                    valid_to: ValidTo) -> Interval | None:
     """Turn a write's ``valid_from``/``valid_to`` arguments into the concrete window ``W``.
 
@@ -126,7 +136,7 @@ def resolve_window(current: Sequence[StoredVersion], valid_from: datetime | None
 
 # --------------------------------------------------------------------------- planning
 
-def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interval) -> WritePlan:
+def plan_splice(current: Sequence[CurrentVersion], change: Change, window: Interval) -> WritePlan:
     """Plan ``change`` over the valid-time window ``W``.
 
     The plan carries no system time: the caller stamps every close and insert with the transaction's
@@ -147,7 +157,7 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
         if new_content is not None and dict(new_content) == dict(version.content):
             left_unchanged.append(version.valid)
             continue
-        closes.append(version.iid)
+        closes.append(version.id)
         if version.valid.start < start:
             inserts.append(NewVersion(version.content, Interval(version.valid.start, start)))
         if end is not None and (version.valid.end is None or version.valid.end > end):
@@ -189,7 +199,7 @@ def _uncovered(window: Interval, covered: Sequence[Interval]) -> Iterator[Interv
         yield Interval(cursor, window.end)
 
 
-def _check_covered(versions_by_start: Sequence[StoredVersion], start: datetime, end: datetime | None) -> None:
+def _check_covered(versions_by_start: Sequence[CurrentVersion], start: datetime, end: datetime | None) -> None:
     """Raise GapError unless the (non-overlapping) versions cover ``[start, end)`` without a gap."""
     cursor: datetime | None = start
     for version in versions_by_start:
@@ -202,3 +212,41 @@ def _check_covered(versions_by_start: Sequence[StoredVersion], start: datetime, 
     assert cursor is not None
     gap_end = "∞" if end is None else end.isoformat()
     raise GapError(f"no version holds over [{cursor.isoformat()}, {gap_end})")
+
+
+# --------------------------------------------------------------------------- composing changes
+
+class TimelineOverlay:
+    """A timeline's current versions while a transaction changes them, before anything is written.
+
+    Each change is planned against the overlay's state, so several changes to one timeline compose.
+    :meth:`net_plan` is what needs writing: the stored versions that were closed, and the new versions
+    that are still current. A version added and then superseded within the transaction is never written.
+    """
+
+    def __init__(self, stored: Sequence[CurrentVersion]):
+        self._stored = list(stored)
+        self._current = list(stored)
+        self._added = 0
+
+    def apply(self, change: Change, valid_from: datetime | None, valid_to: ValidTo) -> WritePlan:
+        """Plan ``change`` against the current state and apply it. Returns that change's own plan."""
+        window = resolve_window(self._current, valid_from, valid_to)
+        plan = WritePlan() if window is None else plan_splice(self._current, change, window)
+        closed = set(plan.closes)
+        self._current = [version for version in self._current if version.id not in closed]
+        self._current += [self._added_version(new_version) for new_version in plan.inserts]
+        return plan
+
+    def net_plan(self) -> WritePlan:
+        current_ids = {version.id for version in self._current}
+        stored_ids = {version.id for version in self._stored}
+        closes = tuple(version.id for version in self._stored if version.id not in current_ids)
+        inserts = sorted((NewVersion(version.content, version.valid)
+                          for version in self._current if version.id not in stored_ids),
+                         key=lambda new_version: new_version.valid.start)
+        return WritePlan(closes, tuple(inserts))
+
+    def _added_version(self, new_version: NewVersion) -> CurrentVersion:
+        self._added += 1
+        return CurrentVersion(f"added-{self._added}", new_version.content, new_version.valid)

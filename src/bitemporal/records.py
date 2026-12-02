@@ -313,15 +313,6 @@ class Fact(_Record):
     def content_fields(cls) -> dict[str, FieldInfo]:
         return {name: field for name, field in cls.fields().items() if field.kind is not FieldKind.SUBJECT}
 
-    def referenced_entities(self) -> list[Ref[Any]]:
-        """Every entity the fact refers to, in field order."""
-        refs = []
-        for name, field in type(self).fields().items():
-            if field.is_role:
-                value = getattr(self, name)
-                refs += list(value) if field.cardinality is Cardinality.MANY else ([value] if value is not None else [])
-        return refs
-
     def subjects(self) -> dict[str, Ref[Any]]:
         return {name: getattr(self, name) for name in type(self).subject_fields()}
 
@@ -342,9 +333,22 @@ class TimelineKey(Generic[FactT]):
     fact_type: type[FactT]
     subjects: Subjects
 
+    def __hash__(self) -> int:
+        return hash((self.fact_type, frozenset(self.subjects.items())))
+
     def __repr__(self) -> str:
         subjects = ", ".join(f"{name}={ref!r}" for name, ref in self.subjects.items())
         return f"{self.fact_type.__name__}({subjects})"
+
+
+def referenced_entities(fact_type: type[Fact], content: Content) -> list[Ref[Any]]:
+    """Every entity that ``content`` (coerced values, by field name) refers to, in field order."""
+    refs: list[Ref[Any]] = []
+    for name, field in fact_type.fields().items():
+        value = content.get(name)
+        if field.is_role and value is not None:
+            refs += list(value) if field.cardinality is Cardinality.MANY else [value]
+    return refs
 
 
 def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[str, Ref[Any]]:

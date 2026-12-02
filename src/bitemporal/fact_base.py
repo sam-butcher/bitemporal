@@ -23,10 +23,11 @@ from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
 from .model import Model
-from .records import Entity, Fact, FactT, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
+from .records import Entity, Fact, FactT, Ref, stored_value, to_ref
 from .results import Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
+from .transaction import Transaction
 
 QueryMode = Literal["read", "write", "schema"]
 """The kind of transaction a raw query runs in. Write and schema queries are committed."""
@@ -163,11 +164,11 @@ class FactBase:
     def timeline(self, fact_type: str, **subjects: Any) -> TimelineHandle[Fact]: ...
     def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineHandle[Any]:
         """A handle on one fact's timeline, identified by its subject role players."""
-        fact_class = self.model.fact_type(fact_type)
-        refs = coerce_subjects(fact_class, subjects)
-        for ref in refs.values():
-            self.model.check_entity(ref.type)
-        return TimelineHandle(self._ctx, TimelineKey(fact_class, refs))
+        return TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, subjects))
+
+    def transaction(self) -> Transaction:
+        """Several writes with one system time and one commit: ``with fb.transaction() as tx: ...``."""
+        return Transaction(self._ctx)
 
     @overload
     def get(self, fact_type: type[FactT], *, valid_at: datetime,

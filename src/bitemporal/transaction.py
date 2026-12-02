@@ -1,0 +1,182 @@
+"""Transactions: several writes that share one system time and one commit (design §4.5)."""
+
+from __future__ import annotations
+
+from contextlib import ExitStack
+from datetime import datetime
+from types import TracebackType
+from typing import Any, Generic, overload
+
+from typedb.driver import Transaction as DriverTransaction
+from typedb.driver import TransactionType
+
+from . import _driver
+from ._context import Context
+from .errors import InvalidFactError
+from .fields import Cardinality, FieldInfo
+from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
+from .records import Content, Fact, FactT, Ref, TimelineKey, coerce_content, referenced_entities
+from .results import WriteResult
+from .splice import UNSET, Change, OnGap, Patch, Replace, Retract, values_written
+from .values import utc_instant
+from .writing import TimelineChanges
+
+
+class Transaction:
+    """Writes that share one system time and one commit. Use it as a context manager::
+
+        with fb.transaction() as tx:
+            tx.timeline(Employment, employee=alex).patch(daily_rate=211.0, valid_from=feb15)
+            tx.timeline(Employment, employee=sam).end(sep1)
+
+    Each write is planned when it is made, against the transaction's earlier writes, and the net result
+    is written when the block ends without an exception; otherwise nothing is. Reads through the fact
+    base don't see the transaction's writes until then. Queries on :attr:`raw` run immediately, before
+    the library's writes.
+    """
+
+    def __init__(self, context: Context):
+        self._ctx = context
+        self._exit_stack = ExitStack()
+        self._driver_tx: DriverTransaction | None = None
+        self._system_time: datetime | None = None
+        self._changes: dict[TimelineKey[Any], TimelineChanges] = {}
+        self._raw_used = False
+
+    def __enter__(self) -> Transaction:
+        self._driver_tx = self._exit_stack.enter_context(self._ctx.transaction(TransactionType.WRITE))
+        self._system_time = self._ctx.now()
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None,
+                 traceback: TracebackType | None) -> None:
+        with self._exit_stack:
+            if exc_type is None:
+                self._commit()
+
+    @property
+    def system_time(self) -> datetime:
+        """The system time of every write in the transaction, fixed when its with block starts."""
+        if self._system_time is None:
+            raise RuntimeError("use the transaction inside its with block")
+        return self._system_time
+
+    @property
+    def raw(self) -> DriverTransaction:
+        """The driver transaction, for raw TypeQL that should commit together with the library's writes."""
+        self._raw_used = True
+        return self._require_open()
+
+    @overload
+    def timeline(self, fact_type: type[FactT], **subjects: Any) -> TimelineWriter[FactT]: ...
+    @overload
+    def timeline(self, fact_type: str, **subjects: Any) -> TimelineWriter[Fact]: ...
+    def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineWriter[Any]:
+        """The writes to one fact's timeline, identified by its subject role players."""
+        return self.writer(self._ctx.timeline_key(fact_type, subjects))
+
+    def writer(self, timeline: TimelineKey[FactT]) -> TimelineWriter[FactT]:
+        return TimelineWriter(self, timeline)
+
+    def apply_change(self, timeline: TimelineKey[Any], change: Change, valid_from: datetime | None,
+                     valid_to: ValidTo) -> WriteResult:
+        """Plan ``change`` to ``timeline``. It is written when the transaction commits."""
+        self._check_entities_in_model(timeline.fact_type, change)
+        return self._changes_to(timeline).apply(change, valid_from, valid_to)
+
+    def _changes_to(self, timeline: TimelineKey[Any]) -> TimelineChanges:
+        if timeline not in self._changes:
+            self._changes[timeline] = TimelineChanges.start(
+                self._require_open(), self._ctx.model, timeline, self.system_time)
+        return self._changes[timeline]
+
+    def _check_entities_in_model(self, fact_type: type[Fact], change: Change) -> None:
+        for ref in referenced_entities(fact_type, values_written(change)):
+            self._ctx.model.check_entity(ref.type)
+
+    def _commit(self) -> None:
+        tx = self._require_open()
+        wrote = [changes.flush() for changes in self._changes.values()]
+        if any(wrote) or self._raw_used:
+            _driver.commit(tx)
+
+    def _require_open(self) -> DriverTransaction:
+        if self._driver_tx is None or not self._driver_tx.is_open():
+            raise RuntimeError("use the transaction inside its with block")
+        return self._driver_tx
+
+
+class TimelineWriter(Generic[FactT]):
+    """The writes to one fact's timeline within a :class:`Transaction`."""
+
+    def __init__(self, transaction: Transaction, timeline: TimelineKey[FactT]):
+        self._transaction = transaction
+        self._timeline = timeline
+
+    @property
+    def fact_type(self) -> type[FactT]:
+        return self._timeline.fact_type
+
+    @property
+    def subjects(self) -> dict[str, Ref[Any]]:
+        return dict(self._timeline.subjects)
+
+    def __repr__(self) -> str:
+        return f"TimelineWriter({self._timeline!r})"
+
+    def put(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+            **content: Any) -> WriteResult:
+        """Replace: over ``[valid_from, valid_to)`` the fact's content becomes ``content``.
+
+        ``valid_to`` defaults to ``UNTIL_NEXT_CHANGE``: the end of the version covering ``valid_from``.
+        Pass ``valid_to=None`` to mean "from ``valid_from`` onwards, overriding everything later".
+        """
+        values = coerce_content(self.fact_type, content, partial=False)
+        return self._apply(Replace(values), valid_from, valid_to)
+
+    def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+              on_gap: OnGap = "error", **delta: Any) -> WriteResult:
+        """Patch: every version overlapping ``[valid_from, valid_to)`` gets ``delta`` applied.
+
+        Pass ``UNSET`` (or ``None``) to clear an optional field, or a sequence field. Patching valid time
+        that no version covers raises :class:`GapError`, unless ``on_gap="skip"``.
+        """
+        if not delta:
+            raise InvalidFactError("patch needs at least one field to change")
+        values = coerce_content(self.fact_type, self._resolve_clears(delta), partial=True)
+        return self._apply(Patch(values, on_gap), valid_from, valid_to)
+
+    def end(self, at: datetime) -> WriteResult:
+        """End the fact at ``at``: retract it over ``[at, ∞)``. ``at`` is the first instant it no longer holds."""
+        return self.retract(valid_from=at, valid_to=None)
+
+    def retract(self, *, valid_from: datetime | None = None, valid_to: datetime | None = None) -> WriteResult:
+        """Retract: the timeline says nothing over ``[valid_from, valid_to)``.
+
+        With no arguments, retract everything (e.g. a fact recorded against the wrong subject).
+        ``valid_to`` can't be given without ``valid_from``.
+        """
+        if valid_from is None and valid_to is not None:
+            raise InvalidFactError("valid_to needs a valid_from; with neither, the whole timeline is retracted")
+        return self._apply(Retract(), valid_from, valid_to)
+
+    def _resolve_clears(self, delta: Content) -> dict[str, Any]:
+        """Replace ``UNSET`` and ``None`` with the field's empty value: None, or an empty sequence."""
+        fields = self.fact_type.content_fields()
+        return {name: _empty_value(fields[name]) if name in fields and (value is UNSET or value is None) else value
+                for name, value in delta.items()}
+
+    def _apply(self, change: Change, valid_from: datetime | None,
+               valid_to: datetime | UntilNextChange | None) -> WriteResult:
+        start = None if valid_from is None else utc_instant(valid_from, "valid_from")
+        return self._transaction.apply_change(self._timeline, change, start, _valid_to_instant(valid_to))
+
+
+def _valid_to_instant(valid_to: datetime | UntilNextChange | None) -> ValidTo:
+    if valid_to is None or isinstance(valid_to, UntilNextChange):
+        return valid_to
+    return utc_instant(valid_to, "valid_to")
+
+
+def _empty_value(fact_field: FieldInfo) -> Any:
+    return () if fact_field.cardinality is Cardinality.MANY else None

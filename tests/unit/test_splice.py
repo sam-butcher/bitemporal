@@ -6,11 +6,13 @@ from hypothesis import strategies as st
 
 from bitemporal import UNTIL_NEXT_CHANGE, GapError, Interval, InvalidFactError
 from bitemporal.splice import (
+    CurrentVersion,
     NewVersion,
     Patch,
     Replace,
     Retract,
-    StoredVersion,
+    TimelineOverlay,
+    WritePlan,
     earliest_start,
     end_of_change,
     plan_splice,
@@ -24,8 +26,8 @@ def day(n: int | None) -> datetime | None:
     return None if n is None else BASE + timedelta(days=n)
 
 
-def version(iid: str, start: int, end: int | None, **content) -> StoredVersion:
-    return StoredVersion(iid, content, Interval(day(start), day(end)))
+def version(version_id: str, start: int, end: int | None, **content) -> CurrentVersion:
+    return CurrentVersion(version_id, content, Interval(day(start), day(end)))
 
 
 def new(start: int, end: int | None, **content) -> NewVersion:
@@ -181,7 +183,7 @@ def timelines(draw):
     if versions and draw(st.booleans()):
         last = versions[-1]
         if all(v.valid.start <= last.valid.start for v in versions):
-            versions[-1] = StoredVersion(last.iid, last.content, Interval(last.valid.start, None))
+            versions[-1] = CurrentVersion(last.id, last.content, Interval(last.valid.start, None))
     return versions
 
 
@@ -228,14 +230,14 @@ def test_splice_invariants(current, change_spec, on_gap):
         return
     plan = plan_splice(current, change, window)
 
-    by_iid = {v.iid: v for v in current}
-    assert set(plan.closes) <= set(by_iid)
-    for iid in plan.closes:  # only versions in the window are superseded
-        v = by_iid[iid]
+    by_id = {v.id: v for v in current}
+    assert set(plan.closes) <= set(by_id)
+    for closed_id in plan.closes:  # only versions in the window are superseded
+        v = by_id[closed_id]
         assert any(v.valid.contains(t) and in_window(t) for t in PROBES)
 
-    after = [v for v in current if v.iid not in plan.closes] + [
-        StoredVersion(f"new{i}", n.content, n.valid) for i, n in enumerate(plan.inserts)]
+    after = [v for v in current if v.id not in plan.closes] + [
+        CurrentVersion(f"new{i}", n.content, n.valid) for i, n in enumerate(plan.inserts)]
     for t in PROBES:
         before_c, after_c = content_at(current, t), content_at(after, t)  # also asserts no overlap
         if not in_window(t):
@@ -253,3 +255,47 @@ def test_intervals_are_always_storable_spans():
     assert str(Interval(day(0))) == f"[{day(0).isoformat()}, ∞)"
     with pytest.raises(InvalidFactError):
         Interval(day(3), day(1))
+
+
+# ------------------------------------------------------------------ composing changes in a transaction
+
+def test_overlay_never_writes_a_version_that_a_later_change_supersedes():
+    overlay = TimelineOverlay([version("v0", 0, None, x=1)])
+    overlay.apply(Patch({"x": 2}), day(5), UNTIL_NEXT_CHANGE)
+    second = overlay.apply(Patch({"x": 3}), day(10), UNTIL_NEXT_CHANGE)
+    assert second.closes == ("added-2",)  # the [5, ∞) version the first patch added
+    assert overlay.net_plan() == WritePlan(
+        ("v0",), (new(0, 5, x=1), new(5, 10, x=2), new(10, None, x=3)))
+
+
+def test_overlay_plans_each_change_against_the_previous_ones():
+    overlay = TimelineOverlay([version("v0", 0, 10, x=1)])
+    overlay.apply(Retract(), None, None)
+    overlay.apply(Replace({"x": 2}), day(3), UNTIL_NEXT_CHANGE)  # the timeline is now empty, so open-ended
+    assert overlay.net_plan() == WritePlan(("v0",), (new(3, None, x=2),))
+
+
+def test_overlay_with_no_changes_plans_nothing():
+    assert TimelineOverlay([version("v0", 0, None, x=1)]).net_plan().is_empty
+
+
+@settings(max_examples=300)
+@given(timelines(), st.lists(changes(), min_size=1, max_size=4))
+def test_overlay_net_plan_matches_writing_each_change_in_turn(stored, change_specs):
+    overlay = TimelineOverlay(stored)
+    written = list(stored)
+    for step, (change, start, end) in enumerate(change_specs):
+        if isinstance(change, Patch):
+            change = Patch(change.delta, on_gap="skip")
+        valid_from, valid_to = day(start), end if end is UNTIL_NEXT_CHANGE else day(end)
+        overlay.apply(change, valid_from, valid_to)
+        plan = splice(written, change, valid_from, valid_to) if written or start is not None else WritePlan()
+        written = [v for v in written if v.id not in plan.closes] + [
+            CurrentVersion(f"step{step}-{i}", n.content, n.valid) for i, n in enumerate(plan.inserts)]
+    net = overlay.net_plan()
+    stored_ids = {v.id for v in stored}
+    assert set(net.closes) <= stored_ids
+    after = [v for v in stored if v.id not in net.closes] + [
+        CurrentVersion(f"net{i}", n.content, n.valid) for i, n in enumerate(net.inserts)]
+    for t in PROBES:
+        assert content_at(after, t) == content_at(written, t)

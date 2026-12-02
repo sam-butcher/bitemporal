@@ -19,9 +19,10 @@ from .records import Entity, Fact, Key, Ref, Role, Subject
 from .results import Version, WriteResult
 from .splice import UNSET
 from .timeline import Timeline, TimelineHandle
+from .transaction import TimelineWriter, Transaction
 
 __all__ = [
-    "FactBase", "open_driver", "TimelineHandle", "Timeline", "Model",
+    "FactBase", "open_driver", "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "Model",
     "Entity", "Fact", "Key", "Subject", "Role", "Field", "Ref",
     "Version", "WriteResult", "Interval", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
     "Clock", "SystemClock", "FixedClock",
