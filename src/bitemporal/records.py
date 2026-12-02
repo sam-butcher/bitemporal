@@ -37,6 +37,7 @@ from .fields import (
     parse_annotation,
     union_members,
 )
+from .tql import FragmentsDescriptor
 from .values import coerce_value
 
 # --------------------------------------------------------------------------- references
@@ -291,6 +292,9 @@ FactT = TypeVar("FactT", bound="Fact")
 
 class Fact(_Record):
     """Base class for bitemporal facts. Each concrete subclass becomes a subtype of ``bitemporal-fact``."""
+
+    tql: ClassVar[FragmentsDescriptor] = FragmentsDescriptor()
+    """TypeQL fragments about this fact type, for writing your own queries: ``Employment.tql.holds_at(...)``."""
 
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
         if any(issubclass(b, Fact) and b is not Fact for b in cls.__bases__):

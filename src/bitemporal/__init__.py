@@ -1,5 +1,6 @@
 """Enforced bitemporal facts on TypeDB, without writing TypeQL."""
 
+from . import tql
 from .clock import Clock, FixedClock, SystemClock
 from .errors import (
                      BitemporalError,
@@ -23,9 +24,10 @@ from .timeline import Timeline, TimelineHandle
 from .transaction import TimelineWriter, Transaction
 
 __all__ = [
-    "FactBase", "open_driver", "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "Model",
+    "FactBase", "open_driver", "Snapshot", "Model",
     "Entity", "Fact", "Key", "Subject", "Role", "Field", "Ref",
-    "Version", "WriteResult", "Revision", "Snapshot", "F", "Interval", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
+    "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
+    "Version", "WriteResult", "Revision", "Interval", "F", "tql",
     "Clock", "SystemClock", "FixedClock",
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",
     "OverlapError", "ClockSkewError", "ConcurrentWriteError",

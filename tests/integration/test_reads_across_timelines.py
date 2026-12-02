@@ -123,3 +123,16 @@ def test_facts_about_an_entity(scenario):
     assert [(v.employer.key, v.daily_rate) for v in fb.facts_about(alex, known_at=utc(2026, 3, 20))] == [
         ("Acme", 100.0), ("Acme", 211.0)]
     assert {v.employee.key for v in fb.facts_about(acme, known_at=PAYROLL_RUN)} == {"P-1001", "P-1002"}
+
+
+def test_fragments_in_a_raw_query(scenario):
+    fb, *_ = scenario
+    query = f"""
+        match
+          $c isa company, has name "Acme";
+          $e links (employee: $p, employer: $c);
+          {Employment.tql.holds_as_of("$e", MAR_25, PAYROLL_RUN)}
+        fetch {{ "employee": $p.full-name, "rate": $e.daily-rate }};
+    """
+    assert sorted(fb.query(query), key=str) == [
+        {"employee": "Alex Smith", "rate": 211.0}, {"employee": "Sam Jones", "rate": 300.0}]

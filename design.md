@@ -85,7 +85,7 @@ define
 
 Model-definition validation, done when the class is created:
 - A fact has at least one `Subject` or exactly one `FactId`.
-- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with `typeql_label` and `is_abstract`, which are class attributes of every entity and fact.
+- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with `typeql_label`, `is_abstract` and `tql`, which are class attributes of every entity or fact.
 - Every entity that a fact refers to has a `Key`. The library needs a stable handle to address an entity from Python.
 
 **`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
@@ -365,6 +365,7 @@ bitemporal/
   queries.py      every TypeQL query the library sends; literal formatting
   reading.py      reading versions of any fact type through filter stages, and decoding them
   filters.py      F and where= conditions: comparisons on a fact's attributes
+  tql.py          TypeQL fragments for your own queries: Employment.tql, tql.literal
   searching.py    reads across timelines: find, facts_about, diff, changes
   timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
   writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check

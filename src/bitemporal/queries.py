@@ -10,12 +10,14 @@ import json
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .fields import Cardinality, FieldInfo
-from .filters import ResolvedComparison
-from .records import Entity, Fact, Ref, TimelineKey
-from .splice import NewVersion
+
+if TYPE_CHECKING:
+    from .filters import ResolvedComparison
+    from .records import Entity, Fact, Ref, TimelineKey
+    from .splice import NewVersion
 
 # --------------------------------------------------------------------------- values and entities
 
@@ -100,14 +102,18 @@ def believed_at_pattern(known_at: datetime) -> str:
             f"not {{ {VERSION} has system-to $system-to; $system-to <= {known}; }};")
 
 
-def holds_at_pattern(valid_at: datetime) -> str:
+def holds_at_pattern(valid_at: datetime, variable: str = VERSION) -> str:
     """The version holds at ``valid_at`` under current belief."""
-    return f"true == holds-at({VERSION}, {literal(valid_at)});"
+    return f"true == holds-at({variable}, {literal(valid_at)});"
 
 
-def holds_as_of_pattern(valid_at: datetime, known_at: datetime) -> str:
+def holds_as_of_pattern(valid_at: datetime, known_at: datetime, variable: str = VERSION) -> str:
     """The version held at ``valid_at``, as believed at ``known_at``."""
-    return f"true == holds-as-of({VERSION}, {literal(valid_at)}, {literal(known_at)});"
+    return f"true == holds-as-of({variable}, {literal(valid_at)}, {literal(known_at)});"
+
+
+def is_fact_pattern(fact_type: type[Fact], variable: str) -> str:
+    return f"{variable} isa {fact_type.typeql_label};"
 
 
 def believed_pattern(known_at: datetime | None) -> str:
