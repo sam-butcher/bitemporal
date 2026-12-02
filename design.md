@@ -53,10 +53,10 @@ Mapping rules:
 | `str` / `int` / `float` / `bool` / `Decimal` / `date` / `datetime` | `string` / `integer` / `double` / `boolean` / `decimal` / `date` / `datetime-tz`                                    |
 | `T`                                                                | `@card(1..1)`                                                                                                       |
 | `T \| None`                                                        | `@card(0..1)`                                                                                                       |
-| `list[T]`                                                          | `@card(0..)`                                                                                                        |
+| `Sequence[T]`                                                      | `@card(0..)`                                                                                                        |
 | `Key[T]` (entities only)                                           | `@key`                                                                                                              |
 | `Subject[E]`                                                       | `relates <role> as subject @card(1..1)`, and `E plays <fact>:<role>`                                                |
-| `Role[E]`, `Role[E \| None]`, `Role[list[E]]`                      | an ordinary `relates` with the matching card                                                                        |
+| `Role[E]`, `Role[E] \| None`, `Sequence[Role[E]]`                  | an ordinary `relates` with the matching card                                                                        |
 | `Role[A \| B \| C]` (a union of entity types; also `Subject[...]`) | one `relates <role>`, and a separate `plays <fact>:<role>` on each of `A`, `B` and `C`                              |
 | `class B(A)`, where `A` is an `Entity`                             | `entity b sub a`; `abstract=True` on `A` adds `@abstract`                                                           |
 | `Role[A]` (also `Subject[A]`), where `A` has subclasses            | `A plays <fact>:<role>` only; every subtype inherits it                                                             |
@@ -355,9 +355,9 @@ Raw writes (§5.6) can break the rows the schema can't express. `fb.check()` (al
 
 ```
 bitemporal/
-  fields.py       Key, Subject, Role markers; Field; naming rules; annotation parsing
+  fields.py       Field; field kinds and cardinalities; naming rules; annotation parsing
   values.py       checking and normalising scalar values (types, time zones, finiteness)
-  records.py      Ref, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
+  records.py      Ref, the Key, Subject and Role markers, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
   model.py        Model: the entity and fact types one fact base manages
   schema.py       TypeQL define generation, introspection (from_schema, v0.2), migrate/diff (v0.3)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE

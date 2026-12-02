@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -52,7 +53,7 @@ class Employment(Fact):
 class Contract(Fact):
     worker: Subject[Person]
     payer: Role[Company | Charity | Government]  # union
-    tags: list[str]
+    tags: Sequence[str]
 
 
 class Membership(Fact):

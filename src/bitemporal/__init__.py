@@ -12,10 +12,10 @@ from .errors import (
                      OverlapError,
 )
 from .fact_base import FactBase, open_driver
-from .fields import Field, Key, Role, Subject
+from .fields import Field
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from .model import Model
-from .records import Entity, Fact, Ref
+from .records import Entity, Fact, Key, Ref, Role, Subject
 from .results import Version, WriteResult
 from .timeline import UNSET, Timeline, TimelineHandle
 

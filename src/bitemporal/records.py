@@ -16,9 +16,10 @@ inserting it again.
 from __future__ import annotations
 
 import contextlib
+import typing
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
 from .errors import InvalidFactError, ModelError
 from .fields import (
@@ -27,14 +28,15 @@ from .fields import (
     Cardinality,
     FieldInfo,
     FieldKind,
-    Marker,
+    ParsedAnnotation,
     attribute_field,
     check_labels_unique,
     check_name,
     class_label,
     declared_label,
     own_annotations,
-    shape,
+    parse_annotation,
+    union_members,
 )
 from .values import coerce_value
 
@@ -53,6 +55,19 @@ class Ref(Generic[E]):
         return f"{self.type.__name__}.ref({self.key!r})"
 
 
+T = TypeVar("T")
+
+Key = Annotated[T, FieldKind.KEY]
+"""``Key[T]``: the entity's ``@key`` attribute. Entities only."""
+
+Subject = Annotated[Ref[E], FieldKind.SUBJECT]
+"""``Subject[E]``: a role that identifies the fact's timeline. Facts only. Its value is a ``Ref[E]``."""
+
+Role = Annotated[Ref[E], FieldKind.ROLE]
+"""``Role[E]``, ``Role[A | B]``, ``Role[E] | None``, ``Sequence[Role[E]]``: a versioned role. Facts only.
+Its value is a ``Ref[E]`` (or None, or a sequence of them)."""
+
+
 def to_ref(value: Any) -> Ref[Any]:
     if isinstance(value, Ref):
         return value
@@ -69,34 +84,45 @@ _MISSING: Any = object()
 def _entity_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     field_path = f"{owner.__name__}.{name}"
     check_name(owner, name)
-    if not isinstance(annotation, Marker):
-        return attribute_field(owner, name, annotation, field_path)
-    if annotation.kind is not FieldKind.KEY:
-        raise ModelError(f"{field_path}: {annotation.kind.marker_name}[...] belongs on a Fact, not an Entity")
-    return attribute_field(owner, name, annotation.arg, field_path, kind=FieldKind.KEY)
+    parsed = parse_annotation(annotation, field_path)
+    if parsed.kind.is_role:
+        raise ModelError(f"{field_path}: {parsed.kind.marker_name}[...] belongs on a Fact, not an Entity")
+    return attribute_field(owner, name, parsed, field_path)
 
 
 def _fact_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     field_path = f"{owner.__name__}.{name}"
     check_name(owner, name)
-    if not isinstance(annotation, Marker):
-        return attribute_field(owner, name, annotation, field_path)
-    if annotation.kind is FieldKind.KEY:
+    parsed = parse_annotation(annotation, field_path)
+    if parsed.kind is FieldKind.KEY:
         raise ModelError(f"{field_path}: facts can't have a Key; identity comes from Subject roles")
-    return _role_field(owner, name, annotation, field_path)
+    if parsed.kind.is_role:
+        return _role_field(owner, name, parsed, field_path)
+    return attribute_field(owner, name, parsed, field_path)
 
 
-def _role_field(owner: type, name: str, marker: Marker, field_path: str) -> FieldInfo:
-    cardinality, alternatives = shape(marker.arg, field_path)
-    for player in alternatives:
-        if not (isinstance(player, type) and issubclass(player, Entity) and player is not Entity):
-            raise ModelError(f"{field_path}: role players must be Entity subclasses, got {player!r}")
-    if marker.kind is FieldKind.SUBJECT and cardinality is not Cardinality.ONE:
+def _role_field(owner: type, name: str, parsed: ParsedAnnotation, field_path: str) -> FieldInfo:
+    if parsed.kind is FieldKind.SUBJECT and parsed.cardinality is not Cardinality.ONE:
         raise ModelError(f"{field_path}: a Subject identifies the timeline, so it must be exactly one entity")
+    players = _role_players(parsed, field_path)
     label = declared_label(owner, name)
     if label == SUBJECT_ROLE:
         raise ModelError(f"{field_path}: the role name '{SUBJECT_ROLE}' is reserved")
-    return FieldInfo(name, label, marker.kind, cardinality, owner, players=tuple(alternatives))
+    return FieldInfo(name, label, parsed.kind, parsed.cardinality, owner, players=players)
+
+
+def _role_players(parsed: ParsedAnnotation, field_path: str) -> tuple[type[Entity], ...]:
+    """The entity types in ``Role[A | B]``: the arguments of the ``Ref[A | B]`` the marker wraps."""
+    marker = parsed.kind.marker_name
+    (players_annotation,) = typing.get_args(parsed.element_type)
+    players = union_members(players_annotation)
+    for player in players:
+        if player is type(None) or typing.get_origin(player) is not None:
+            raise ModelError(f"{field_path}: None and sequences go outside the marker: "
+                             f"{marker}[E] | None or Sequence[{marker}[E]]")
+        if not (isinstance(player, type) and issubclass(player, Entity) and player is not Entity):
+            raise ModelError(f"{field_path}: role players must be Entity subclasses, got {player!r}")
+    return players
 
 
 def _coerce_one(field: FieldInfo, value: Any, field_path: str) -> Any:

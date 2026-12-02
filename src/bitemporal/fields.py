@@ -1,7 +1,8 @@
-"""Field declarations: the ``Key``/``Subject``/``Role`` markers, naming rules and annotation parsing."""
+"""Field declarations: field kinds and cardinalities, ``Field`` options, naming rules and annotation parsing."""
 
 from __future__ import annotations
 
+import collections.abc
 import inspect
 import re
 import types
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar
 
 from .errors import ModelError
 
@@ -69,47 +70,10 @@ _CARDINALITY_ANNOTATIONS = {
 }
 
 
-# --------------------------------------------------------------------------- markers
+# --------------------------------------------------------------------------- per-field options
 
-class Marker:
-    """``Key[T]``, ``Subject[E]`` or ``Role[E]`` as written in a class annotation."""
-
-    __slots__ = ("arg", "kind")
-
-    def __init__(self, kind: FieldKind, arg: Any):
-        self.kind = kind
-        self.arg = arg
-
-    def __repr__(self) -> str:
-        return f"{self.kind.marker_name}[{self.arg!r}]"
-
-
-class _MarkerType:
-    def __init__(self, kind: FieldKind):
-        self.kind = kind
-
-    def __getitem__(self, arg: Any) -> Marker:
-        return Marker(self.kind, arg)
-
-    def __repr__(self) -> str:
-        return self.kind.marker_name
-
-
-Key = _MarkerType(FieldKind.KEY)
-"""``Key[T]``: the entity's ``@key`` attribute. Entities only."""
-
-Subject = _MarkerType(FieldKind.SUBJECT)
-"""``Subject[E]``: a role that identifies the fact's timeline. Facts only."""
-
-Role = _MarkerType(FieldKind.ROLE)
-"""``Role[E]``, ``Role[E | None]``, ``Role[list[E]]``, ``Role[A | B]``: a versioned role. Facts only."""
-
-
-class Field:
-    """Per-field options, given as the field's default: ``daily_rate: float = Field(name="day-rate")``.
-
-    ``name`` overrides the TypeQL label: the attribute type for an attribute, the role name for a role.
-    """
+class FieldOptions:
+    """What ``Field(...)`` returns: per-field options, read when the class's fields are parsed."""
 
     __slots__ = ("name",)
 
@@ -120,6 +84,15 @@ class Field:
 
     def __repr__(self) -> str:
         return f"Field(name={self.name!r})"
+
+
+def Field(*, name: str) -> Any:
+    """Per-field options, given as the field's default: ``daily_rate: float = Field(name="day-rate")``.
+
+    ``name`` overrides the TypeQL label: the attribute type for an attribute, the role name for a role.
+    Typed as ``Any`` so that the default type-checks against any field annotation.
+    """
+    return FieldOptions(name=name)
 
 
 _LABEL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
@@ -156,44 +129,69 @@ def field_label(name: str) -> str:
 
 # --------------------------------------------------------------------------- annotation parsing
 
-def _alternatives(annotation: Any) -> tuple[Any, ...]:
+def union_members(annotation: Any) -> tuple[Any, ...]:
+    """``A | B`` -> ``(A, B)``; anything else -> ``(annotation,)``."""
     if typing.get_origin(annotation) in (typing.Union, types.UnionType):
         return typing.get_args(annotation)
     return (annotation,)
 
 
-def shape(annotation: Any, field_path: str) -> tuple[Cardinality, tuple[Any, ...]]:
-    """Split an annotation into a cardinality and the alternatives it allows."""
-    alternatives = list(_alternatives(annotation))
-    optional = type(None) in alternatives
-    alternatives = [alternative for alternative in alternatives if alternative is not type(None)]
-    if any(typing.get_origin(alternative) is list for alternative in alternatives):
-        if len(alternatives) != 1 or optional:
-            raise ModelError(f"{field_path}: use list[T] on its own; an empty list already means none")
-        inner = typing.get_args(alternatives[0])
-        if len(inner) != 1:
-            raise ModelError(f"{field_path}: list needs exactly one type argument")
-        return Cardinality.MANY, _alternatives(inner[0])
-    if not alternatives:
+@dataclass(frozen=True)
+class ParsedAnnotation:
+    """A field annotation taken apart: ``Sequence[Role[A | B]]`` is (ROLE, MANY, ``Ref[A | B]``)."""
+    kind: FieldKind
+    cardinality: Cardinality
+    element_type: Any
+
+
+def parse_annotation(annotation: Any, field_path: str) -> ParsedAnnotation:
+    members = union_members(annotation)
+    present = [member for member in members if member is not type(None)]
+    optional = len(present) < len(members)
+    if not present:
         raise ModelError(f"{field_path}: annotation allows only None")
-    return (Cardinality.OPTIONAL if optional else Cardinality.ONE), tuple(alternatives)
+    if len(present) > 1:
+        if any(_marker_kind(member) is not None for member in present):
+            raise ModelError(f"{field_path}: put alternative players inside one marker, e.g. Role[A | B]")
+        return ParsedAnnotation(FieldKind.ATTRIBUTE, Cardinality.ONE, annotation)
+    element = present[0]
+    origin = typing.get_origin(element)
+    if origin is list:
+        raise ModelError(f"{field_path}: use Sequence[T] rather than list[T]; a fact's values are read-only")
+    if origin is collections.abc.Sequence:
+        if optional:
+            raise ModelError(f"{field_path}: use Sequence[T] on its own; an empty sequence already means none")
+        (element,) = typing.get_args(element)
+        cardinality = Cardinality.MANY
+    else:
+        cardinality = Cardinality.OPTIONAL if optional else Cardinality.ONE
+    kind = _marker_kind(element) or FieldKind.ATTRIBUTE
+    if kind is not FieldKind.ATTRIBUTE:
+        element = typing.get_args(element)[0]
+    return ParsedAnnotation(kind, cardinality, element)
 
 
-def attribute_field(owner: type, name: str, annotation: Any, field_path: str,
-                    kind: FieldKind = FieldKind.ATTRIBUTE) -> FieldInfo:
-    cardinality, alternatives = shape(annotation, field_path)
-    if len(alternatives) != 1 or alternatives[0] not in VALUE_TYPES:
+def _marker_kind(annotation: Any) -> FieldKind | None:
+    """The kind a ``Key``, ``Subject`` or ``Role`` marker gives, or None for an unmarked annotation."""
+    if typing.get_origin(annotation) is not Annotated:
+        return None
+    return next((item for item in annotation.__metadata__ if isinstance(item, FieldKind)), None)
+
+
+def attribute_field(owner: type, name: str, parsed: ParsedAnnotation, field_path: str) -> FieldInfo:
+    if parsed.element_type not in VALUE_TYPES:
         allowed = ", ".join(value_type.__name__ for value_type in VALUE_TYPES)
-        raise ModelError(f"{field_path}: attribute type must be one of {allowed}, got {annotation!r}")
-    if kind is FieldKind.KEY and cardinality is not Cardinality.ONE:
-        raise ModelError(f"{field_path}: a Key can't be optional or a list")
-    return FieldInfo(name, declared_label(owner, name), kind, cardinality, owner, value_type=alternatives[0])
+        raise ModelError(f"{field_path}: attribute type must be one of {allowed}, got {parsed.element_type!r}")
+    if parsed.kind is FieldKind.KEY and parsed.cardinality is not Cardinality.ONE:
+        raise ModelError(f"{field_path}: a Key can't be optional or a sequence")
+    return FieldInfo(name, declared_label(owner, name), parsed.kind, parsed.cardinality, owner,
+                     value_type=parsed.element_type)
 
 
 def declared_label(owner: type, name: str) -> str:
     """The TypeQL label of field ``name``: its ``Field(name=...)`` override, or its kebab-cased name."""
     option = owner.__dict__.get(name)
-    return option.name if isinstance(option, Field) else field_label(name)
+    return option.name if isinstance(option, FieldOptions) else field_label(name)
 
 
 def own_annotations(record_class: type) -> dict[str, Any]:
@@ -204,7 +202,7 @@ def own_annotations(record_class: type) -> dict[str, Any]:
             continue
         out[name] = annotation
     for name, value in vars(record_class).items():
-        if isinstance(value, Field) and name not in out:
+        if isinstance(value, FieldOptions) and name not in out:
             raise ModelError(f"{record_class.__name__}.{name}: {value!r} needs a type annotation")
     return out
 

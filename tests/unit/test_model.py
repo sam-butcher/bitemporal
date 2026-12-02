@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -12,7 +13,7 @@ class Person(Entity):
     person_id: Key[str]
     full_name: str
     nickname: str | None
-    emails: list[str]
+    emails: Sequence[str]
 
 
 class Organisation(Entity, abstract=True):
@@ -34,7 +35,7 @@ class Government(Entity):
 class Employment(Fact):
     employee: Subject[Person]
     employer: Role[Organisation | Government]
-    manager: Role[Person | None]
+    manager: Role[Person] | None
     daily_rate: float
     note: str | None
 
@@ -133,12 +134,16 @@ def test_coerce_subjects_and_content():
     ("class X(Fact):\n    amount: float", "at least one Subject"),
     ("class X(Fact):\n    who: Subject[Person]\n    valid_from: str", "reserved"),
     ("class X(Fact):\n    who: Subject[Person]\n    id: Key[str]", "can't have a Key"),
-    ("class X(Fact):\n    who: Subject[Person | None]", "exactly one entity"),
-    ("class X(Fact):\n    who: Subject[list[Person]]", "exactly one entity"),
+    ("class X(Fact):\n    who: Subject[Person] | None", "exactly one entity"),
+    ("class X(Fact):\n    who: Sequence[Subject[Person]]", "exactly one entity"),
+    ("class X(Fact):\n    who: Subject[Person]\n    p: Role[Person | None]", "go outside the marker"),
+    ("class X(Fact):\n    who: Subject[Person]\n    p: Role[Sequence[Person]]", "go outside the marker"),
+    ("class X(Fact):\n    who: Subject[Person]\n    p: Role[Person] | Role[Company]", "inside one marker"),
+    ("class X(Fact):\n    who: Subject[Person]\n    n: list[str]", "Sequence"),
     ("class X(Fact):\n    who: Subject[Person]\n    subject: Role[Person]", "reserved"),
     ("class X(Fact):\n    who: Subject[str]", "Entity subclasses"),
     ("class X(Fact):\n    who: Subject[Person]\n    n: complex", "attribute type must be"),
-    ("class X(Fact):\n    who: Subject[Person]\n    n: list[str] | None", "list"),
+    ("class X(Fact):\n    who: Subject[Person]\n    n: Sequence[str] | None", "on its own"),
     ("class X(Entity):\n    name: str", "needs a Key"),
     ("class X(Entity):\n    a: Key[str]\n    b: Key[str]", "only one is supported"),
     ("class X(Entity):\n    a: Key[str]\n    p: Role[Person]", "belongs on a Fact"),

@@ -1,5 +1,6 @@
 """Behaviour beyond the blog scenarios: errors, guards, polymorphic roles, value types."""
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -53,7 +54,7 @@ class Club(Entity):
 class Employment(Fact):
     employee: Subject[Person]
     employer: Role[Organisation | Government]  # a supertype and an unrelated type
-    manager: Role[Person | None]
+    manager: Role[Person] | None
     daily_rate: float
     note: str | None
 
@@ -73,8 +74,8 @@ class Reading(Fact):  # every value type, and multi-valued fields
     amount: Decimal
     on: date
     at: datetime
-    tags: list[str]
-    sponsors: Role[list[Company]]
+    tags: Sequence[str]
+    sponsors: Sequence[Role[Company]]
 
 
 MODEL = [Employment, Membership, Reading, Company, Charity]
