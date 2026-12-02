@@ -1,4 +1,3 @@
-define
   fun overlapping-current-facts() -> { bitemporal-fact, bitemporal-fact }:
     match
       $type sub bitemporal-fact;

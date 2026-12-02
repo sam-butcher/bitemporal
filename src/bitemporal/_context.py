@@ -24,8 +24,8 @@ class Context:
     clock: Clock
 
     @contextmanager
-    def transaction(self, ttype: TransactionType) -> Iterator[Transaction]:
-        with _driver.transaction(self.driver, self.database, ttype) as tx:
+    def transaction(self, transaction_type: TransactionType) -> Iterator[Transaction]:
+        with _driver.transaction(self.driver, self.database, transaction_type) as tx:
             yield tx
 
     def instant(self, value: datetime, what: str = "time") -> datetime:

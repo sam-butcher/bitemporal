@@ -30,9 +30,9 @@ def has_code(error: BaseException, code: str) -> bool:
 
 
 @contextmanager
-def transaction(driver: Driver, database: str, ttype: TransactionType) -> Iterator[Transaction]:
+def transaction(driver: Driver, database: str, transaction_type: TransactionType) -> Iterator[Transaction]:
     """Open a transaction and make sure it is closed, committed or not."""
-    tx = driver.transaction(database, ttype)
+    tx = driver.transaction(database, transaction_type)
     try:
         yield tx
     finally:

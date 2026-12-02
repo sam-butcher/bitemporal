@@ -1,4 +1,3 @@
-define
   fun holds-at($f: bitemporal-fact, $vt: datetime-tz) -> boolean:
     match
       $f has valid-from $vf;

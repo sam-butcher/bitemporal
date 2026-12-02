@@ -20,61 +20,47 @@ class Model:
     def __init__(self, types: Iterable[type]):
         self.entities: dict[str, type[Entity]] = {}
         self.facts: dict[str, type[Fact]] = {}
-        pending = list(types)
-        seen: set[type] = set()
-        while pending:
-            t = pending.pop()
-            if t in seen:
-                continue
-            seen.add(t)
-            if isinstance(t, type) and issubclass(t, Fact) and t is not Fact:
-                self._register(t)
-                pending.extend(p for f in t.fields().values() for p in f.players)
-            elif isinstance(t, type) and issubclass(t, Entity) and t is not Entity:
-                t.fields()
-                self._register(t)
-                supertype = t.supertype()
-                if supertype is not None:
-                    pending.append(supertype)
-            else:
-                raise ModelError(f"{t!r} is not an Entity or Fact subclass")
-        self.attributes = self._collect_attributes()
+        for record_type in _with_related_types(types):
+            self._register(record_type)
+        self.attributes = self._attribute_value_types()
 
-    def _register(self, t: type[Entity] | type[Fact]) -> None:
-        label = t.__label__
+    def _register(self, record_type: type[Entity] | type[Fact]) -> None:
+        label = record_type.__label__
         other = self.entities.get(label) or self.facts.get(label)
-        if other is not None and other is not t:
-            raise ModelError(f"{t.__name__} and {other.__name__} both use the TypeQL label '{label}'")
+        if other is not None and other is not record_type:
+            raise ModelError(f"{record_type.__name__} and {other.__name__} both use the TypeQL label '{label}'")
         if label in TIMESTAMP_LABELS or label in (BASE_FACT_LABEL, SUBJECT_ROLE):
-            raise ModelError(f"{t.__name__}: the label '{label}' is reserved")
-        if issubclass(t, Fact):
-            self.facts[label] = t
+            raise ModelError(f"{record_type.__name__}: the label '{label}' is reserved")
+        if issubclass(record_type, Fact):
+            self.facts[label] = record_type
         else:
-            self.entities[label] = t
+            self.entities[label] = record_type
 
-    def _collect_attributes(self) -> dict[str, type]:
-        attrs: dict[str, tuple[type, str]] = {}
-        types: list[type[Entity] | type[Fact]] = [*self.entities.values(), *self.facts.values()]
-        for t in types:
-            for f in t.fields().values():
-                if f.is_role:
+    def _attribute_value_types(self) -> dict[str, type]:
+        """Each attribute label's value type, checked to be the same everywhere the label is used."""
+        value_types: dict[str, type] = {}
+        first_owner: dict[str, str] = {}
+        record_types: list[type[Entity] | type[Fact]] = [*self.entities.values(), *self.facts.values()]
+        for record_type in record_types:
+            for field in record_type.fields().values():
+                if field.is_role:
                     continue
-                assert f.value_type is not None
-                if f.label in TIMESTAMP_LABELS:
-                    raise ModelError(f"{t.__name__}.{f.python_name}: '{f.label}' is reserved")
-                prev = attrs.get(f.label)
-                if prev and prev[0] is not f.value_type:
+                assert field.value_type is not None
+                if field.label in TIMESTAMP_LABELS:
+                    raise ModelError(f"{record_type.__name__}.{field.python_name}: '{field.label}' is reserved")
+                known = value_types.setdefault(field.label, field.value_type)
+                first_owner.setdefault(field.label, record_type.__name__)
+                if known is not field.value_type:
                     raise ModelError(
-                        f"attribute '{f.label}' is {prev[0].__name__} in {prev[1]} but "
-                        f"{f.value_type.__name__} in {t.__name__}; TypeQL attribute types are global")
-                attrs[f.label] = (f.value_type, t.__name__)
-        return {label: vt for label, (vt, _) in attrs.items()}
+                        f"attribute '{field.label}' is {known.__name__} in {first_owner[field.label]} but "
+                        f"{field.value_type.__name__} in {record_type.__name__}; TypeQL attribute types are global")
+        return value_types
 
     def fact_type(self, which: type[Fact] | str) -> type[Fact]:
         if isinstance(which, str):
-            for t in self.facts.values():
-                if which in (t.__label__, t.__name__):
-                    return t
+            for fact_type in self.facts.values():
+                if which in (fact_type.__label__, fact_type.__name__):
+                    return fact_type
             raise ModelError(f"no fact type named '{which}' in this model")
         if self.facts.get(getattr(which, "__label__", "")) is not which:
             raise ModelError(f"{which!r} is not a fact type in this model")
@@ -86,9 +72,9 @@ class Model:
         except KeyError:
             raise ModelError(f"no entity type '{label}' in this model") from None
 
-    def check_entity(self, t: type[Any]) -> None:
-        if self.entities.get(getattr(t, "__label__", "")) is not t:
-            raise ModelError(f"{t.__name__} is not an entity type in this model")
+    def check_entity(self, entity_type: type[Any]) -> None:
+        if self.entities.get(getattr(entity_type, "__label__", "")) is not entity_type:
+            raise ModelError(f"{entity_type.__name__} is not an entity type in this model")
 
     def key_labels(self, fact_type: type[Fact]) -> list[str]:
         """The key attribute labels of every entity type in the model that can play one of the fact's
@@ -97,6 +83,26 @@ class Model:
         TypeDB rejects a pattern that names an attribute type no candidate could own, so a query over
         a fact's players must list only these.
         """
-        players = tuple(p for f in fact_type.fields().values() for p in f.players)
-        return sorted({e.key_field().label for e in self.entities.values()
-                       if not e.__abstract__ and issubclass(e, players)})
+        players = tuple(player for field in fact_type.fields().values() for player in field.players)
+        return sorted({entity.key_field().label for entity in self.entities.values()
+                       if not entity.__abstract__ and issubclass(entity, players)})
+
+
+def _with_related_types(types: Iterable[type]) -> list[type[Entity] | type[Fact]]:
+    """The given types, plus every role player of a listed fact and every supertype of a listed entity."""
+    found: list[type[Entity] | type[Fact]] = []
+    pending = list(types)
+    while pending:
+        record_type = pending.pop()
+        if record_type in found:
+            continue
+        if isinstance(record_type, type) and issubclass(record_type, Fact) and record_type is not Fact:
+            pending += [player for field in record_type.fields().values() for player in field.players]
+        elif isinstance(record_type, type) and issubclass(record_type, Entity) and record_type is not Entity:
+            supertype = record_type.supertype()
+            if supertype is not None:
+                pending.append(supertype)
+        else:
+            raise ModelError(f"{record_type!r} is not an Entity or Fact subclass")
+        found.append(record_type)
+    return found

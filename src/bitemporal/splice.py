@@ -90,16 +90,16 @@ class WritePlan:
 def end_of_change(current: Sequence[StoredVersion], start: datetime) -> datetime | None:
     """Where ``UNTIL_NEXT_CHANGE`` ends for a write from ``start``: the end of the version covering
     ``start``; failing that, the start of the next version; failing that, open."""
-    for v in current:
-        if v.valid.contains(start):
-            return v.valid.end
-    later = [v.valid.start for v in current if v.valid.start > start]
-    return min(later) if later else None
+    for version in current:
+        if version.valid.contains(start):
+            return version.valid.end
+    later_starts = [version.valid.start for version in current if version.valid.start > start]
+    return min(later_starts) if later_starts else None
 
 
 def earliest_start(current: Sequence[StoredVersion]) -> datetime | None:
     """The start of the earliest version, or None for an empty timeline."""
-    return min((v.valid.start for v in current), default=None)
+    return min((version.valid.start for version in current), default=None)
 
 
 def resolve_window(current: Sequence[StoredVersion], valid_from: datetime | None,
@@ -129,30 +129,31 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
     single ``T`` (design §4.3).
     """
     start, end = window.start, window.end
-    hits = sorted((v for v in current if v.valid.overlaps(window)), key=lambda v: v.valid.start)
+    overlapping = sorted((version for version in current if version.valid.overlaps(window)),
+                         key=lambda version: version.valid.start)
 
     if isinstance(change, Patch) and change.on_gap == "error":
-        _check_covered(hits, start, end)
+        _check_covered(overlapping, start, end)
 
     closes: list[str] = []
     inserts: list[NewVersion] = []
     unchanged: list[Interval] = []  # versions the change leaves as they are
-    for v in hits:
-        new_content = _content_after(change, v.content)
-        if new_content is not None and dict(new_content) == dict(v.content):
-            unchanged.append(v.valid)
+    for version in overlapping:
+        new_content = _content_after(change, version.content)
+        if new_content is not None and dict(new_content) == dict(version.content):
+            unchanged.append(version.valid)
             continue
-        closes.append(v.iid)
-        if v.valid.start < start:
-            inserts.append(NewVersion(v.content, Interval(v.valid.start, start)))
-        if end is not None and (v.valid.end is None or v.valid.end > end):
-            inserts.append(NewVersion(v.content, Interval(end, v.valid.end)))
+        closes.append(version.iid)
+        if version.valid.start < start:
+            inserts.append(NewVersion(version.content, Interval(version.valid.start, start)))
+        if end is not None and (version.valid.end is None or version.valid.end > end):
+            inserts.append(NewVersion(version.content, Interval(end, version.valid.end)))
         if isinstance(change, Patch) and new_content is not None:
-            inserts.append(NewVersion(new_content, _clip(v.valid, window)))
+            inserts.append(NewVersion(new_content, _clip(version.valid, window)))
     if isinstance(change, Replace):
         inserts += [NewVersion(change.content, piece) for piece in _uncovered(window, unchanged)]
 
-    inserts.sort(key=lambda n: n.valid.start)
+    inserts.sort(key=lambda version: version.valid.start)
     return WritePlan(tuple(closes), tuple(inserts))
 
 
@@ -174,24 +175,24 @@ def _clip(valid: Interval, window: Interval) -> Interval:
 def _uncovered(window: Interval, covered: Sequence[Interval]) -> Iterator[Interval]:
     """The maximal pieces of ``window`` that the sorted, disjoint ``covered`` intervals miss."""
     cursor: datetime | None = window.start
-    for c in covered:
+    for interval in covered:
         if cursor is None:
             return
-        if c.start > cursor:
-            yield Interval(cursor, c.start)
-        cursor = c.end
+        if interval.start > cursor:
+            yield Interval(cursor, interval.start)
+        cursor = interval.end
     if cursor is not None and (window.end is None or cursor < window.end):
         yield Interval(cursor, window.end)
 
 
-def _check_covered(hits: Sequence[StoredVersion], start: datetime, end: datetime | None) -> None:
+def _check_covered(overlapping: Sequence[StoredVersion], start: datetime, end: datetime | None) -> None:
     """Raise GapError unless the versions cover ``[start, end)`` without a gap."""
     cursor: datetime | None = start
-    for v in hits:  # sorted, non-overlapping
+    for version in overlapping:  # sorted, non-overlapping
         assert cursor is not None
-        if v.valid.start > cursor:
-            raise GapError(f"no version holds over [{cursor.isoformat()}, {v.valid.start.isoformat()})")
-        cursor = v.valid.end
+        if version.valid.start > cursor:
+            raise GapError(f"no version holds over [{cursor.isoformat()}, {version.valid.start.isoformat()})")
+        cursor = version.valid.end
         if cursor is None or (end is not None and cursor >= end):
             return
     assert cursor is not None

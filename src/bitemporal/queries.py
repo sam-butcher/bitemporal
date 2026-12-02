@@ -22,30 +22,30 @@ from .splice import NewVersion
 
 def literal(value: Any, value_type: type | None = None) -> str:
     """A TypeQL literal for ``value``. ``value_type`` picks the TypeQL type when Python's is ambiguous."""
-    vt = value_type or type(value)
-    if vt is bool:
+    value_type = value_type or type(value)
+    if value_type is bool:
         return "true" if value else "false"
-    if vt is str:
+    if value_type is str:
         return json.dumps(value, ensure_ascii=False)
-    if vt is int:
+    if value_type is int:
         return str(int(value))
-    if vt is float:
+    if value_type is float:
         value = float(value)
         if not math.isfinite(value):
             raise ValueError(f"TypeQL can't represent {value!r}")
         text = format(Decimal(repr(value)), "f")
         return text if "." in text else text + ".0"
-    if vt is Decimal:
+    if value_type is Decimal:
         value = Decimal(value)
         if not value.is_finite():
             raise ValueError(f"TypeQL can't represent {value!r}")
         return format(value, "f") + "dec"
-    if issubclass(vt, datetime):
+    if issubclass(value_type, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError(f"datetimes must be timezone-aware, got {value!r}")
         text = value.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
         return text + "Z"
-    if issubclass(vt, date):
+    if issubclass(value_type, date):
         return value.isoformat()
     raise TypeError(f"no TypeQL literal for {value!r}")
 
@@ -56,10 +56,10 @@ def entity_pattern(variable: str, ref: Ref[Any]) -> str:
 
 
 def insert_entity_query(entity: Entity) -> str:
-    ownerships = [f"has {f.label} {literal(value, f.value_type)}"
-                  for f in type(entity).fields().values()
-                  for value in _values_of(getattr(entity, f.python_name), f.cardinality)]
-    return f"insert $e isa {type(entity).__label__}" + "".join(f", {o}" for o in ownerships) + ";"
+    ownerships = [f"has {field.label} {literal(value, field.value_type)}"
+                  for field in type(entity).fields().values()
+                  for value in _values_of(getattr(entity, field.python_name), field.cardinality)]
+    return f"insert $e isa {type(entity).__label__}" + "".join(f", {ownership}" for ownership in ownerships) + ";"
 
 
 def entity_exists_query(ref: Ref[Any]) -> str:
@@ -160,12 +160,12 @@ def _new_version_statement(variable: str, timeline: TimelineKey, version: NewVer
                            entities: _EntityVariables, system_from: datetime) -> str:
     values = {**version.content, **timeline.subjects}
     links, ownerships = [], []
-    for name, f in timeline.fact_type.fields().items():
-        for value in _values_of(values.get(name), f.cardinality):
-            if f.is_role:
-                links.append(f"{f.label}: {entities.variable_for(value)}")
+    for name, field in timeline.fact_type.fields().items():
+        for value in _values_of(values.get(name), field.cardinality):
+            if field.is_role:
+                links.append(f"{field.label}: {entities.variable_for(value)}")
             else:
-                ownerships.append(f"has {f.label} {literal(value, f.value_type)}")
+                ownerships.append(f"has {field.label} {literal(value, field.value_type)}")
     ownerships.append(f"has valid-from {literal(version.valid.start)}")
     if version.valid.end is not None:
         ownerships.append(f"has valid-to {literal(version.valid.end)}")

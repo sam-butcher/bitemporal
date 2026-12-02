@@ -1,4 +1,3 @@
-define
   fun holds-as-of($f: bitemporal-fact, $vt: datetime-tz, $tt: datetime-tz) -> boolean:
     match
       $f has valid-from $vf, has system-from $sf;

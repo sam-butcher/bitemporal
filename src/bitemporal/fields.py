@@ -155,37 +155,38 @@ def field_label(name: str) -> str:
 
 # --------------------------------------------------------------------------- annotation parsing
 
-def _alternatives(tp: Any) -> tuple[Any, ...]:
-    if typing.get_origin(tp) in (typing.Union, types.UnionType):
-        return typing.get_args(tp)
-    return (tp,)
+def _alternatives(annotation: Any) -> tuple[Any, ...]:
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType):
+        return typing.get_args(annotation)
+    return (annotation,)
 
 
-def shape(tp: Any, where: str) -> tuple[Cardinality, tuple[Any, ...]]:
+def shape(annotation: Any, field_path: str) -> tuple[Cardinality, tuple[Any, ...]]:
     """Split an annotation into a cardinality and the alternatives it allows."""
-    alts = list(_alternatives(tp))
-    optional = type(None) in alts
-    alts = [a for a in alts if a is not type(None)]
-    if any(typing.get_origin(a) is list for a in alts):
-        if len(alts) != 1 or optional:
-            raise ModelError(f"{where}: use list[T] on its own; an empty list already means none")
-        inner = typing.get_args(alts[0])
+    alternatives = list(_alternatives(annotation))
+    optional = type(None) in alternatives
+    alternatives = [alternative for alternative in alternatives if alternative is not type(None)]
+    if any(typing.get_origin(alternative) is list for alternative in alternatives):
+        if len(alternatives) != 1 or optional:
+            raise ModelError(f"{field_path}: use list[T] on its own; an empty list already means none")
+        inner = typing.get_args(alternatives[0])
         if len(inner) != 1:
-            raise ModelError(f"{where}: list needs exactly one type argument")
+            raise ModelError(f"{field_path}: list needs exactly one type argument")
         return Cardinality.MANY, _alternatives(inner[0])
-    if not alts:
-        raise ModelError(f"{where}: annotation allows only None")
-    return (Cardinality.OPTIONAL if optional else Cardinality.ONE), tuple(alts)
+    if not alternatives:
+        raise ModelError(f"{field_path}: annotation allows only None")
+    return (Cardinality.OPTIONAL if optional else Cardinality.ONE), tuple(alternatives)
 
 
-def attribute_field(owner: type, name: str, tp: Any, where: str, kind: FieldKind = FieldKind.ATTRIBUTE) -> FieldInfo:
-    cardinality, alts = shape(tp, where)
-    if len(alts) != 1 or alts[0] not in VALUE_TYPES:
-        allowed = ", ".join(t.__name__ for t in VALUE_TYPES)
-        raise ModelError(f"{where}: attribute type must be one of {allowed}, got {tp!r}")
+def attribute_field(owner: type, name: str, annotation: Any, field_path: str,
+                    kind: FieldKind = FieldKind.ATTRIBUTE) -> FieldInfo:
+    cardinality, alternatives = shape(annotation, field_path)
+    if len(alternatives) != 1 or alternatives[0] not in VALUE_TYPES:
+        allowed = ", ".join(value_type.__name__ for value_type in VALUE_TYPES)
+        raise ModelError(f"{field_path}: attribute type must be one of {allowed}, got {annotation!r}")
     if kind is FieldKind.KEY and cardinality is not Cardinality.ONE:
-        raise ModelError(f"{where}: a Key can't be optional or a list")
-    return FieldInfo(name, declared_label(owner, name), kind, cardinality, owner, value_type=alts[0])
+        raise ModelError(f"{field_path}: a Key can't be optional or a list")
+    return FieldInfo(name, declared_label(owner, name), kind, cardinality, owner, value_type=alternatives[0])
 
 
 def declared_label(owner: type, name: str) -> str:
@@ -194,27 +195,27 @@ def declared_label(owner: type, name: str) -> str:
     return option.name if isinstance(option, Field) else field_label(name)
 
 
-def own_annotations(klass: type) -> dict[str, Any]:
+def own_annotations(record_class: type) -> dict[str, Any]:
     """The field annotations a class declares itself, skipping private names and ``ClassVar``."""
     out = {}
-    for name, tp in inspect.get_annotations(klass, eval_str=True).items():
-        if name.startswith("_") or typing.get_origin(tp) is ClassVar or tp is ClassVar:
+    for name, annotation in inspect.get_annotations(record_class, eval_str=True).items():
+        if name.startswith("_") or typing.get_origin(annotation) is ClassVar or annotation is ClassVar:
             continue
-        out[name] = tp
-    for name, value in vars(klass).items():
+        out[name] = annotation
+    for name, value in vars(record_class).items():
         if isinstance(value, Field) and name not in out:
-            raise ModelError(f"{klass.__name__}.{name}: {value!r} needs a type annotation")
+            raise ModelError(f"{record_class.__name__}.{name}: {value!r} needs a type annotation")
     return out
 
 
 def check_labels_unique(owner: type, fields: dict[str, FieldInfo]) -> None:
     """Two fields of one type can't map to the same TypeQL label."""
     seen: dict[str, str] = {}
-    for f in fields.values():
-        if f.label in seen:
-            raise ModelError(f"{owner.__name__}: fields '{seen[f.label]}' and '{f.python_name}' both use the "
-                             f"TypeQL label '{f.label}'")
-        seen[f.label] = f.python_name
+    for field in fields.values():
+        if field.label in seen:
+            raise ModelError(f"{owner.__name__}: fields '{seen[field.label]}' and '{field.python_name}' both use the "
+                             f"TypeQL label '{field.label}'")
+        seen[field.label] = field.python_name
 
 
 def check_name(owner: type, name: str) -> None:

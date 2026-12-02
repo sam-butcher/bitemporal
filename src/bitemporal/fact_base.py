@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from typedb.driver import (
+    ConceptRow,
     Credentials,
     Driver,
     DriverOptions,
@@ -24,7 +25,7 @@ from .errors import EntityNotFoundError
 from .model import Model
 from .records import Entity, F, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
 from .results import Version
-from .schema import base_schema, domain_schema, full_schema, function_definitions
+from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
 
 
@@ -100,21 +101,23 @@ class FactBase:
         """
         if not self.driver.databases.contains(self.database):
             self.driver.databases.create(self.database)
-        with self._ctx.transaction(TransactionType.SCHEMA) as tx:
-            tx.query(base_schema()).resolve()
-            tx.query(domain_schema(self.model)).resolve()
-            tx.commit()
-        for definition in function_definitions().values():
-            try:
-                self._define(definition)
-            except TypeDBDriverException as e:
-                if not _driver.has_code(e, _driver.FUNCTION_EXISTS):
-                    raise
-                self._define(definition.replace("define", "redefine", 1))
+        self._run_schema_queries(base_schema(), domain_schema(self.model))
+        for name in FUNCTION_NAMES:
+            self._define_or_redefine_function(name)
 
-    def _define(self, definition: str) -> None:
+    def _define_or_redefine_function(self, name: str) -> None:
+        try:
+            self._run_schema_queries(define_function(name))
+        except TypeDBDriverException as e:
+            if not _driver.has_code(e, _driver.FUNCTION_EXISTS):
+                raise
+            self._run_schema_queries(redefine_function(name))
+
+    def _run_schema_queries(self, *typeql: str) -> None:
+        """Run the queries in one schema transaction and commit it."""
         with self._ctx.transaction(TransactionType.SCHEMA) as tx:
-            tx.query(definition).resolve()
+            for query in typeql:
+                tx.query(query).resolve()
             tx.commit()
 
     # ------------------------------------------------------------------ entities
@@ -133,26 +136,29 @@ class FactBase:
             rows = list(tx.query(queries.load_entity_query(ref)).resolve().as_concept_rows())
         if not rows:
             raise EntityNotFoundError(f"{ref!r} does not exist")
-        cls = self.model.entity_type(rows[0].get("t").get_label())
-        by_label = {f.label: f for f in cls.fields().values()}
+        return self._entity_from_rows(rows)
+
+    def _entity_from_rows(self, rows: list[ConceptRow]) -> Entity:
+        entity_type = self.model.entity_type(rows[0].get("t").get_label())
+        fields = entity_type.fields()
+        fields_by_label = {field.label: field for field in fields.values()}
         values: dict[str, list[Any]] = defaultdict(list)
         for row in rows:
-            attr = row.get("a")
-            f = by_label.get(attr.get_type().get_label())
-            if f is not None:
-                values[f.python_name].append(_driver.from_driver_value(attr.get_value()))
-        fields = cls.fields()
-        return cls(**{name: stored_value(fields[name], found) for name, found in values.items()})
+            attribute = row.get("a")
+            field = fields_by_label.get(attribute.get_type().get_label())
+            if field is not None:
+                values[field.python_name].append(_driver.from_driver_value(attribute.get_value()))
+        return entity_type(**{name: stored_value(fields[name], found) for name, found in values.items()})
 
     # ------------------------------------------------------------------ facts
 
     def timeline(self, fact_type: type[F] | str, **subjects: Any) -> TimelineHandle[F]:
         """A handle on one fact's timeline, identified by its subject role players."""
-        ft = self.model.fact_type(fact_type)
-        refs = coerce_subjects(ft, subjects)
+        fact_class = self.model.fact_type(fact_type)
+        refs = coerce_subjects(fact_class, subjects)
         for ref in refs.values():
             self.model.check_entity(ref.type)
-        return TimelineHandle(self._ctx, TimelineKey(ft, refs))
+        return TimelineHandle(self._ctx, TimelineKey(fact_class, refs))
 
     def get(self, fact_type: type[F] | str, *, valid_at: datetime,
             known_at: datetime | None = None, **subjects: Any) -> Version[F] | None:
@@ -168,12 +174,12 @@ class FactBase:
         called from raw queries.
         """
         if schema:
-            ttype = TransactionType.SCHEMA
+            transaction_type = TransactionType.SCHEMA
         elif write:
-            ttype = TransactionType.WRITE
+            transaction_type = TransactionType.WRITE
         else:
-            ttype = TransactionType.READ
-        with self._ctx.transaction(ttype) as tx:
+            transaction_type = TransactionType.READ
+        with self._ctx.transaction(transaction_type) as tx:
             answer = tx.query(typeql).resolve()
             result: list[Any] | None = None
             if answer.is_concept_documents():
