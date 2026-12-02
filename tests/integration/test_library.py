@@ -238,7 +238,7 @@ def test_overlap_check_rejects_a_corrupt_timeline(fb, clock):
     fb.query("""
         match $p isa person, has person-id "P-1"; $g isa government, has gov-id "UK";
         insert $v isa employment, links (employee: $p, employer: $g), has daily-rate 9.0,
-          has valid-from 2026-03-01T00:00:00Z, has system-from 2026-01-01T10:00:00Z;""", write=True)
+          has valid-from 2026-03-01T00:00:00Z, has system-from 2026-01-01T10:00:00Z;""", mode="write")
     clock.advance(timedelta(hours=2))
     with pytest.raises(OverlapError):  # the write itself is fine, but the timeline it leaves is not
         emp.patch(daily_rate=2, valid_from=utc(2026, 1, 1), valid_to=utc(2026, 2, 1))

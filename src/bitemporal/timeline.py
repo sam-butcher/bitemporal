@@ -71,11 +71,10 @@ class Timeline(Sequence[Version[F]]):
         return len(self._versions)
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, Timeline):
-            return self._versions == other._versions
-        return isinstance(other, Sequence) and list(self._versions) == list(other)
+        return isinstance(other, Timeline) and self._versions == other._versions
 
-    __hash__ = None  # type: ignore[assignment]  # equal to lists, so not hashable
+    def __hash__(self) -> int:
+        return hash(self._versions)
 
     def __repr__(self) -> str:
         return f"Timeline({list(self._versions)!r})"
@@ -127,7 +126,7 @@ class TimelineTransaction:
         self._model = model
         self._timeline = timeline
         self._fact_type = timeline.fact_type
-        self._roles_by_label = {f"{self._fact_type.__label__}:{fact_field.label}": fact_field
+        self._roles_by_label = {f"{self._fact_type.typeql_label}:{fact_field.label}": fact_field
                                 for fact_field in self._fact_type.fields().values() if fact_field.is_role}
 
     # ------------------------------------------------------------------ reading

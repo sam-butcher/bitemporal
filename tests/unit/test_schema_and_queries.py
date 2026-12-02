@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from bitemporal import Entity, Fact, Field, Interval, InvalidFactError, Key, Model, Role, Subject
-from bitemporal._driver import error_codes
+from bitemporal._driver import _error_codes
 from bitemporal.queries import (
     latest_system_time_query,
     literal,
@@ -180,7 +180,7 @@ def test_overlap_check_calls_the_schema_function():
 
 def test_error_codes_are_read_from_messages():
     error = Exception("[STC2] Commit failed with isolation conflict.\nCaused: [SST1] Snapshot commit failed.")
-    assert error_codes(error) == {"STC2", "SST1"}
+    assert _error_codes(error) == {"STC2", "SST1"}
 
 
 def test_field_name_overrides_the_typeql_label():

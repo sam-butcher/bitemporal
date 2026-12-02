@@ -26,10 +26,11 @@ VALUE_TYPES: dict[type, str] = {
     date: "date",
 }
 
-# Names that would collide with keyword arguments of the public API.
-RESERVED_FIELD_NAMES = frozenset(
-    {"valid_from", "valid_to", "system_from", "system_to", "valid_at", "known_at", "on_gap"}
-)
+# Names that would collide with keyword arguments of the public API, or with class attributes of records.
+RESERVED_FIELD_NAMES = frozenset({
+    "valid_from", "valid_to", "system_from", "system_to", "valid_at", "known_at", "on_gap",
+    "typeql_label", "is_abstract",
+})
 TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
 BASE_FACT_LABEL = "bitemporal-fact"
 SUBJECT_ROLE = "subject"

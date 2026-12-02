@@ -11,7 +11,6 @@ from bitemporal.splice import (
     Replace,
     Retract,
     StoredVersion,
-    apply_delta,
     earliest_start,
     end_of_change,
     plan_splice,
@@ -246,7 +245,7 @@ def test_splice_invariants(current, change_spec, on_gap):
         elif isinstance(change, Retract):
             assert after_c is None
         else:
-            assert after_c == (None if before_c is None else apply_delta(before_c, change.delta))
+            assert after_c == (None if before_c is None else {**before_c, **change.delta})
 
 
 

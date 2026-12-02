@@ -46,14 +46,14 @@ def literal(value: Any, value_type: type | None = None) -> str:
 
 def entity_pattern(variable: str, ref: Ref[Any]) -> str:
     key = ref.type.key_field()
-    return f"{variable} isa {ref.type.__label__}, has {key.label} {literal(ref.key, key.value_type)};"
+    return f"{variable} isa {ref.type.typeql_label}, has {key.label} {literal(ref.key, key.value_type)};"
 
 
 def insert_entity_query(entity: Entity) -> str:
     ownerships = [f"has {field.label} {literal(value, field.value_type)}"
                   for field in type(entity).fields().values()
                   for value in _values_of(getattr(entity, field.python_name), field.cardinality)]
-    return f"insert $e isa {type(entity).__label__}" + "".join(f", {ownership}" for ownership in ownerships) + ";"
+    return f"insert $e isa {type(entity).typeql_label}" + "".join(f", {ownership}" for ownership in ownerships) + ";"
 
 
 def entity_exists_query(ref: Ref[Any]) -> str:
@@ -77,7 +77,7 @@ def timeline_pattern(timeline: TimelineKey, variable: str = "$v") -> str:
     """Binds ``variable`` to every version (current or not) of the timeline."""
     fields = timeline.fact_type.subject_fields()
     links = ", ".join(f"{fields[name].label}: $s{i}" for i, name in enumerate(fields))
-    lines = [f"{variable} isa! {timeline.fact_type.__label__}, links ({links});"]
+    lines = [f"{variable} isa! {timeline.fact_type.typeql_label}, links ({links});"]
     lines += [entity_pattern(f"$s{i}", timeline.subjects[name]) for i, name in enumerate(fields)]
     return "\n  ".join(lines)
 
@@ -164,7 +164,7 @@ def _new_version_statement(variable: str, timeline: TimelineKey, version: NewVer
     if version.valid.end is not None:
         ownerships.append(f"has valid-to {literal(version.valid.end)}")
     ownerships.append(f"has system-from {literal(system_from)}")
-    head = f"{variable} isa {timeline.fact_type.__label__}, links ({', '.join(links)})"
+    head = f"{variable} isa {timeline.fact_type.typeql_label}, links ({', '.join(links)})"
     return head + ",\n    " + ",\n    ".join(ownerships) + ";"
 
 
@@ -179,7 +179,7 @@ def splice_query(timeline: TimelineKey, close_iids: Sequence[str], new_versions:
     inserts = [_new_version_statement(f"$n{i}", timeline, version, entities, system_time)
                for i, version in enumerate(new_versions)]
     matches = [entity_pattern(variable, ref) for ref, variable in entities.by_ref.items()]
-    matches += [f"$c{i} isa {timeline.fact_type.__label__}, iid {iid};" for i, iid in enumerate(close_iids)]
+    matches += [f"$c{i} isa {timeline.fact_type.typeql_label}, iid {iid};" for i, iid in enumerate(close_iids)]
     stages = ["match\n  " + "\n  ".join(matches)] if matches else []
     if close_iids:
         stages.append("update\n  " + "\n  ".join(

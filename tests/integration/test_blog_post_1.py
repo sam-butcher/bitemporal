@@ -72,7 +72,7 @@ def test_history_as_believed_in_the_past(salary):
         (100.0, utc(2026, 1, 1), utc(2026, 2, 15)),
         (211.0, utc(2026, 2, 15), None),
     ]
-    assert timeline.history(known_at=utc(2025, 12, 31)) == []
+    assert len(timeline.history(known_at=utc(2025, 12, 31))) == 0
 
 
 def test_reconciliation_with_raw_typeql(salary):

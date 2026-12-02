@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from typedb.driver import (
     ConceptRow,
@@ -27,6 +27,11 @@ from .records import Entity, F, Ref, TimelineKey, coerce_subjects, stored_value,
 from .results import Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
+
+QueryMode = Literal["read", "write", "schema"]
+"""The kind of transaction a raw query runs in. Write and schema queries are committed."""
+
+_TRANSACTION_TYPES = {"read": TransactionType.READ, "write": TransactionType.WRITE, "schema": TransactionType.SCHEMA}
 
 
 def open_driver(address: str, *, username: str, password: str, tls: bool = False) -> Driver:
@@ -167,25 +172,19 @@ class FactBase:
 
     # ------------------------------------------------------------------ escape hatch
 
-    def query(self, typeql: str, *, write: bool = False, schema: bool = False) -> list[Any] | None:
+    def query(self, typeql: str, *, mode: QueryMode = "read") -> list[Any] | None:
         """Run raw TypeQL. Returns fetch documents, concept rows, or None for queries with no answer.
 
         The generated functions ``holds-as-of``, ``holds-at`` and ``overlapping-current-facts`` can be
         called from raw queries.
         """
-        if schema:
-            transaction_type = TransactionType.SCHEMA
-        elif write:
-            transaction_type = TransactionType.WRITE
-        else:
-            transaction_type = TransactionType.READ
-        with self._ctx.transaction(transaction_type) as tx:
+        with self._ctx.transaction(_TRANSACTION_TYPES[mode]) as tx:
             answer = tx.query(typeql).resolve()
             result: list[Any] | None = None
             if answer.is_concept_documents():
                 result = list(answer.as_concept_documents())
             elif answer.is_concept_rows():
                 result = list(answer.as_concept_rows())
-            if write or schema:
+            if mode != "read":
                 _driver.commit(tx)
         return result

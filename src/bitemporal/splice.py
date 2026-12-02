@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from .errors import GapError, InvalidFactError
 from .interval import Interval, UntilNextChange, ValidTo
@@ -63,10 +63,6 @@ class Retract:
 
 
 Change = Replace | Patch | Retract
-
-
-def apply_delta(content: Content, delta: Content) -> dict[str, Any]:
-    return {**content, **delta}
 
 
 @dataclass(frozen=True)
@@ -159,7 +155,7 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
 def _content_after(change: Change, content: Content) -> Content | None:
     """What a version's content becomes under the change, or None if the change removes it."""
     if isinstance(change, Patch):
-        return apply_delta(content, change.delta)
+        return {**content, **change.delta}
     if isinstance(change, Replace):
         return change.content
     return None

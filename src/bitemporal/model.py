@@ -25,7 +25,7 @@ class Model:
         self.attributes = self._attribute_value_types()
 
     def _register(self, record_type: type[Entity] | type[Fact]) -> None:
-        label = record_type.__label__
+        label = record_type.typeql_label
         other = self.entities.get(label) or self.facts.get(label)
         if other is not None and other is not record_type:
             raise ModelError(f"{record_type.__name__} and {other.__name__} both use the TypeQL label '{label}'")
@@ -59,10 +59,10 @@ class Model:
     def fact_type(self, which: type[Fact] | str) -> type[Fact]:
         if isinstance(which, str):
             for fact_type in self.facts.values():
-                if which in (fact_type.__label__, fact_type.__name__):
+                if which in (fact_type.typeql_label, fact_type.__name__):
                     return fact_type
             raise ModelError(f"no fact type named '{which}' in this model")
-        if self.facts.get(getattr(which, "__label__", "")) is not which:
+        if self.facts.get(getattr(which, "typeql_label", "")) is not which:
             raise ModelError(f"{which!r} is not a fact type in this model")
         return which
 
@@ -73,7 +73,7 @@ class Model:
             raise ModelError(f"no entity type '{label}' in this model") from None
 
     def check_entity(self, entity_type: type[Any]) -> None:
-        if self.entities.get(getattr(entity_type, "__label__", "")) is not entity_type:
+        if self.entities.get(getattr(entity_type, "typeql_label", "")) is not entity_type:
             raise ModelError(f"{entity_type.__name__} is not an entity type in this model")
 
     def key_labels(self, fact_type: type[Fact]) -> list[str]:
@@ -85,7 +85,7 @@ class Model:
         """
         players = tuple(player for field in fact_type.fields().values() for player in field.players)
         return sorted({entity.key_field().label for entity in self.entities.values()
-                       if not entity.__abstract__ and issubclass(entity, players)})
+                       if not entity.is_abstract and issubclass(entity, players)})
 
 
 def _with_related_types(types: Iterable[type]) -> list[type[Entity] | type[Fact]]:

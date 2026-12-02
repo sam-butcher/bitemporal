@@ -40,16 +40,16 @@ def _plays(model: Model) -> dict[type[Entity], list[str]]:
             for player in field.players:
                 if any(other is not player and issubclass(player, other) for other in field.players):
                     continue
-                plays[player].append(f"{fact.__label__}:{field.label}")
+                plays[player].append(f"{fact.typeql_label}:{field.label}")
     return plays
 
 
 def _entity_definition(entity: type[Entity], plays: list[str]) -> str:
-    head = f"entity {entity.__label__}"
+    head = f"entity {entity.typeql_label}"
     supertype = entity.supertype()
     if supertype is not None:
-        head += f" sub {supertype.__label__}"
-    if entity.__abstract__:
+        head += f" sub {supertype.typeql_label}"
+    if entity.is_abstract:
         head += " @abstract"
     clauses = []
     for field in entity.fields().values():
@@ -64,7 +64,7 @@ def _entity_definition(entity: type[Entity], plays: list[str]) -> str:
 
 
 def _fact_definition(fact: type[Fact]) -> str:
-    clauses = [f"relation {fact.__label__} sub bitemporal-fact"]
+    clauses = [f"relation {fact.typeql_label} sub bitemporal-fact"]
     for field in fact.fields().values():
         if field.kind is FieldKind.SUBJECT:
             clauses.append(f"relates {field.label} as subject {field.cardinality.typeql_annotation}")

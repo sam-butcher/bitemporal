@@ -20,13 +20,13 @@ FUNCTION_EXISTS = "FUN5"
 _CODE = re.compile(r"\[([A-Z]+[0-9]+)\]")
 
 
-def error_codes(error: BaseException) -> set[str]:
+def _error_codes(error: BaseException) -> set[str]:
     """Every TypeDB error code in an exception's message, including those of its causes."""
     return set(_CODE.findall(str(error)))
 
 
 def has_code(error: BaseException, code: str) -> bool:
-    return isinstance(error, TypeDBDriverException) and code in error_codes(error)
+    return isinstance(error, TypeDBDriverException) and code in _error_codes(error)
 
 
 @contextmanager

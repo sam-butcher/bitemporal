@@ -108,7 +108,7 @@ def test_wrong_person_retraction(scenario, clock):
     clock.set(utc(2026, 8, 2))
     result = emp.retract()
     assert (result.superseded, result.asserted) == (3, 0)
-    assert emp.history() == []
+    assert len(emp.history()) == 0
     assert emp.get(valid_at=utc(2026, 3, 20)) is None
     # Every as-of query before the retraction still returns what it returned then.
     assert emp.get(valid_at=utc(2026, 3, 20), known_at=utc(2026, 8, 1, 12)).employer.key == "Globex"

@@ -148,7 +148,7 @@ def stored_value(field: FieldInfo, values: Sequence[Any]) -> Any:
 class _Record:
     """What entities and facts have in common: declared fields, validated, immutable values."""
 
-    __label__: ClassVar[str]
+    typeql_label: ClassVar[str]
     _fields_cache: ClassVar[dict[str, FieldInfo] | None] = None
 
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
@@ -156,7 +156,7 @@ class _Record:
         is_entity_or_fact_base = _Record in cls.__bases__
         if is_entity_or_fact_base:
             return
-        cls.__label__ = label or class_label(cls.__name__)
+        cls.typeql_label = label or class_label(cls.__name__)
         cls._fields_cache = None
         with contextlib.suppress(NameError):  # a forward reference; resolved on first use
             cls.fields()
@@ -207,10 +207,10 @@ class _Record:
 class Entity(_Record):
     """Base class for entities. Entities are not temporal: their attributes are overwritten in place."""
 
-    __abstract__: ClassVar[bool] = True
+    is_abstract: ClassVar[bool] = True
 
     def __init_subclass__(cls, *, abstract: bool = False, label: str | None = None, **kwargs: Any):
-        cls.__abstract__ = abstract
+        cls.is_abstract = abstract
         super().__init_subclass__(label=label, **kwargs)
 
     @classmethod
@@ -223,7 +223,7 @@ class Entity(_Record):
         keys = [field for field in fields.values() if field.kind is FieldKind.KEY]
         if len(keys) > 1:
             raise ModelError(f"{cls.__name__}: has {len(keys)} keys; only one is supported")
-        if not keys and not cls.__abstract__:
+        if not keys and not cls.is_abstract:
             raise ModelError(f"{cls.__name__}: needs a Key[...] attribute so facts can refer to it")
         check_labels_unique(cls, fields)
         return fields
@@ -244,14 +244,14 @@ class Entity(_Record):
 
     @classmethod
     def ref(cls: type[E], key: Any) -> Ref[E]:
-        if cls.__abstract__:
+        if cls.is_abstract:
             raise ModelError(f"{cls.__name__} is abstract; refer to an entity by its concrete type")
         field = cls.key_field()
         assert field.value_type is not None
         return Ref(cls, coerce_value(key, field.value_type, f"{cls.__name__}.{field.python_name}"))
 
     def __init__(self, **values: Any):
-        if type(self).__abstract__:
+        if type(self).is_abstract:
             raise InvalidFactError(f"{type(self).__name__} is abstract and can't be instantiated")
         super().__init__(**values)
 

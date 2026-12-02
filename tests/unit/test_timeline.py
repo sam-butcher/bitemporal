@@ -26,7 +26,7 @@ def version(amount, start, end, iid):
 def test_a_timeline_is_its_versions_in_valid_time_order():
     later, earlier = version(2, 10, None, "b"), version(1, 0, 10, "a")
     tl = Timeline([later, earlier])
-    assert list(tl) == [earlier, later] and tl == [earlier, later] and len(tl) == 2
+    assert list(tl) == [earlier, later] and tl == Timeline([earlier, later]) and len(tl) == 2
     assert tl[0] is earlier and tl[-1] is later
     assert isinstance(tl[1:], Timeline) and list(tl[1:]) == [later]
 

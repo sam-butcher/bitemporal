@@ -333,7 +333,7 @@ fb.facts_about(alex, known_at=...)                                  # every bite
    ```
    `$f` is bound to the fact. The library appends `true == holds-as-of($f, ...)` and its own fetch.
 2. **Fragments**, for writing your own queries: `Employment.tql.holds_as_of("$e", vt, tt)` returns a pattern string. `tql.literal(dt)` formats values.
-3. **Raw queries**: `fb.query(typeql, write=False)` returns driver results. `fb.transaction()` exposes `.raw` with the driver transaction, so raw TypeQL and library writes can share one commit. Raw queries can call the generated schema functions (`holds-as-of`, `holds-at`, `overlapping-current-facts`), which are ordinary TypeDB functions available to any client. Once anchors are added (§4.4), raw writes to fact versions should bump the timeline's anchor.
+3. **Raw queries**: `fb.query(typeql, mode="read")` returns driver results; `mode` is `"read"`, `"write"` or `"schema"`, and write and schema queries are committed. `fb.transaction()` exposes `.raw` with the driver transaction, so raw TypeQL and library writes can share one commit. Raw queries can call the generated schema functions (`holds-as-of`, `holds-at`, `overlapping-current-facts`), which are ordinary TypeDB functions available to any client. Once anchors are added (§4.4), raw writes to fact versions should bump the timeline's anchor.
 4. **The driver**: `fb.driver` is the underlying TypeDB driver, for anything the library doesn't cover, such as managing databases or users. Nothing done through it is checked by the library.
 
 ## 6. Enforcement
