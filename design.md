@@ -357,15 +357,15 @@ Raw writes (§5.6) can break the rows the schema can't express. `fb.check()` (al
 bitemporal/
   fields.py       Key, Subject, Role markers; Field; naming rules; annotation parsing
   values.py       checking and normalising scalar values (types, time zones, finiteness)
-  model.py        Ref, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
-  registry.py     Model: the entity and fact types one fact base manages
+  records.py      Ref, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
+  model.py        Model: the entity and fact types one fact base manages
   schema.py       TypeQL define generation, introspection (from_schema, v0.2), migrate/diff (v0.3)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   splice.py       plan_splice: pure planner + in-memory overlay for transactions (v0.2)
-  render.py       every TypeQL query the library sends; literal formatting
-  timeline.py     TimelineHandle, UNSET; reading, writing and checking a timeline inside a transaction
-  store.py        FactBase: connecting, migrating, entities, raw queries; Snapshot, Transaction (v0.2)
-  results.py      Version, Timeline, WriteResult
+  queries.py      every TypeQL query the library sends; literal formatting
+  timeline.py     Timeline, TimelineHandle, UNSET; reading, writing and checking a timeline inside a transaction
+  fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot, Transaction (v0.2)
+  results.py      Version, WriteResult
   checks.py       invariant queries, fb.check() (v0.2)
   clock.py        Clock, SystemClock, FixedClock
   errors.py       BitemporalError and its subclasses (below)
@@ -378,7 +378,7 @@ Errors all derive from `BitemporalError`: `ModelError` (an invalid model class),
 
 Dependencies: `typedb-driver` 3.x and Python 3.11+. The pandas integration will be an optional extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
 
-Testing: `splice.py` and `render.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
+Testing: `splice.py` and `queries.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
 
 ## 8. Phasing
 

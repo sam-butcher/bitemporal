@@ -5,7 +5,14 @@ import pytest
 
 from bitemporal import Entity, Fact, Field, Interval, InvalidFactError, Key, Model, Role, Subject
 from bitemporal._driver import error_codes
-from bitemporal.render import latest_system_time, literal, splice_query, timeline_match, timeline_overlaps, version_rows
+from bitemporal.queries import (
+    latest_system_time,
+    literal,
+    splice_query,
+    timeline_match,
+    timeline_overlaps,
+    version_rows,
+)
 from bitemporal.schema import domain_schema, full_schema
 
 

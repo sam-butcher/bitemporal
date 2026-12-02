@@ -17,12 +17,12 @@ from typedb.driver import (
     TypeDBDriverException,
 )
 
-from . import _driver, render
+from . import _driver, queries
 from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
-from .model import Entity, F, Ref, coerce_subjects, to_ref
-from .registry import Model
+from .model import Model
+from .records import Entity, F, Ref, coerce_subjects, to_ref
 from .results import Version
 from .schema import base_schema, domain_schema, full_schema, function_definitions
 from .timeline import TimelineHandle
@@ -123,14 +123,14 @@ class FactBase:
         """Insert a (non-temporal) entity. Returns a reference to it."""
         self.model.check_entity(type(entity))
         with self._ctx.transaction(TransactionType.WRITE) as tx:
-            tx.query(render.entity_insert(entity)).resolve()
+            tx.query(queries.entity_insert(entity)).resolve()
             _driver.commit(tx)
         return to_ref(entity)
 
     def load(self, ref: Ref[Any]) -> Entity:
         """Fetch an entity's attributes."""
         with self._ctx.transaction(TransactionType.READ) as tx:
-            rows = list(tx.query(render.entity_load(ref)).resolve().as_concept_rows())
+            rows = list(tx.query(queries.entity_load(ref)).resolve().as_concept_rows())
         if not rows:
             raise EntityNotFoundError(f"{ref!r} does not exist")
         cls = self.model.entity_type(rows[0].get("t").get_label())
@@ -140,7 +140,7 @@ class FactBase:
             attr = row.get("a")
             f = by_label.get(attr.get_type().get_label())
             if f is not None:
-                values[f.name].append(_driver.decode(attr.get_value()))
+                values[f.name].append(_driver.from_driver_value(attr.get_value()))
         return cls(**{n: (vs if cls.fields()[n].card == "many" else vs[0]) for n, vs in values.items()})
 
     # ------------------------------------------------------------------ facts

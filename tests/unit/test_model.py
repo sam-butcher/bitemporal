@@ -5,7 +5,7 @@ import pytest
 
 from bitemporal import Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Role, Subject
 from bitemporal.fields import class_label
-from bitemporal.model import coerce_content, coerce_subjects
+from bitemporal.records import coerce_content, coerce_subjects
 
 
 class Person(Entity):

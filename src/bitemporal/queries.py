@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from .model import Entity, Fact, Ref
+from .records import Entity, Fact, Ref
 
 # --------------------------------------------------------------------------- values and entities
 

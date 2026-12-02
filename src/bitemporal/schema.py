@@ -5,8 +5,8 @@ from __future__ import annotations
 from importlib.resources import files
 
 from .fields import VALUE_TYPES
-from .model import Entity, Fact
-from .registry import Model
+from .model import Model
+from .records import Entity, Fact
 
 FUNCTIONS = ("holds-as-of", "holds-at", "overlapping-current-facts")
 

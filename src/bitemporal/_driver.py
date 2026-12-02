@@ -50,7 +50,7 @@ def commit(tx: Transaction) -> None:
         raise
 
 
-def decode(value: Any) -> Any:
+def from_driver_value(value: Any) -> Any:
     """Driver values to plain Python. Datetimes become UTC ``datetime`` (nanoseconds are dropped)."""
     if hasattr(value, "datetime_without_nanos"):
         return value.datetime_without_nanos.astimezone(timezone.utc)

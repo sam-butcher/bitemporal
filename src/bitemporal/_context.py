@@ -12,7 +12,7 @@ from typedb.driver import Driver, Transaction, TransactionType
 from . import _driver
 from .clock import Clock
 from .errors import InvalidFactError
-from .registry import Model
+from .model import Model
 from .values import require_aware
 
 

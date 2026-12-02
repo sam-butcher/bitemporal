@@ -1,305 +1,102 @@
-"""Declaring entities and bitemporal facts as Python classes.
-
-    class Person(Entity):
-        person_id: Key[str]
-        full_name: str
-
-    class Employment(Fact):
-        employee: Subject[Person]                  # identifies the timeline
-        employer: Role[Company | Charity]          # versioned content
-        daily_rate: float                          # versioned content
-
-Instances are immutable: a fact's content changes by writing a new version, and an entity's by
-inserting it again.
-"""
+"""The set of entity and fact types one fact base manages."""
 
 from __future__ import annotations
 
-import contextlib
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from typing import Any, ClassVar, Generic, TypeVar
+from collections.abc import Iterable
+from typing import Any
 
-from .errors import InvalidFactError, ModelError
-from .fields import (
-    BASE_FACT_LABEL,
-    SUBJECT_ROLE,
-    FieldInfo,
-    Marker,
-    attribute_field,
-    check_labels_unique,
-    check_name,
-    class_label,
-    declared_label,
-    own_annotations,
-    shape,
-)
-from .values import coerce_value
-
-# --------------------------------------------------------------------------- references
-
-E = TypeVar("E", bound="Entity")
+from .errors import ModelError
+from .fields import BASE_FACT_LABEL, SUBJECT_ROLE, TIMESTAMP_LABELS
+from .records import Entity, Fact
 
 
-@dataclass(frozen=True)
-class Ref(Generic[E]):
-    """A reference to an entity by its concrete type and key value."""
-    type: type[E]
-    key: Any
+class Model:
+    """The set of entity and fact types a fact base manages.
 
-    def __repr__(self) -> str:
-        return f"{self.type.__name__}.ref({self.key!r})"
+    Players of fact roles and supertypes of entities are included automatically. Subtypes of an
+    entity type must be listed (or referenced by a fact) to be part of the schema.
+    """
 
-
-def to_ref(value: Any) -> Ref[Any]:
-    if isinstance(value, Ref):
-        return value
-    if isinstance(value, Entity):
-        return Ref(type(value), getattr(value, type(value).key_field().name))
-    raise TypeError(f"expected an entity or a Ref, got {value!r}")
-
-
-# --------------------------------------------------------------------------- field values
-
-_MISSING: Any = object()
-
-
-def _role_field(owner: type, name: str, marker: Marker, where: str) -> FieldInfo:
-    card, alts = shape(marker.arg, where)
-    for alt in alts:
-        if not (isinstance(alt, type) and issubclass(alt, Entity) and alt is not Entity):
-            raise ModelError(f"{where}: role players must be Entity subclasses, got {alt!r}")
-    if marker.kind == "subject" and card != "one":
-        raise ModelError(f"{where}: a Subject identifies the timeline, so it must be exactly one entity")
-    return FieldInfo(name, declared_label(owner, name), marker.kind, card, owner, players=tuple(alts))
-
-
-def _coerce_one(field: FieldInfo, value: Any, where: str) -> Any:
-    if not field.is_role:
-        assert field.value_type is not None
-        return coerce_value(value, field.value_type, where)
-    try:
-        ref = to_ref(value)
-    except TypeError as e:
-        raise InvalidFactError(f"{where}: {e}") from None
-    if not issubclass(ref.type, field.players):
-        allowed = " | ".join(p.__name__ for p in field.players)
-        raise InvalidFactError(f"{where}: expected a {allowed}, got {ref!r}")
-    return ref
-
-
-def _coerce_field(field: FieldInfo, value: Any, owner: str) -> Any:
-    where = f"{owner}.{field.name}"
-    if value is _MISSING:
-        if field.card == "one":
-            raise InvalidFactError(f"{where} is required")
-        return None if field.card == "optional" else ()
-    if field.card != "many":
-        if value is not None:
-            return _coerce_one(field, value, where)
-        if field.card == "optional":
-            return None
-        raise InvalidFactError(f"{where} is required")
-    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
-        raise InvalidFactError(f"{where}: expected a list, got {value!r}")
-    out: list[Any] = []
-    for item in value:
-        coerced = _coerce_one(field, item, where)
-        if coerced not in out:  # TypeDB ownership has set semantics
-            out.append(coerced)
-    return tuple(out)
-
-
-# --------------------------------------------------------------------------- shared base
-
-class _Record:
-    """What entities and facts have in common: declared fields, validated, immutable values."""
-
-    __label__: ClassVar[str]
-    _fields_cache: ClassVar[dict[str, FieldInfo] | None] = None
-
-    def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
-        super().__init_subclass__(**kwargs)
-        if _Record in cls.__bases__:
-            return  # Entity and Fact themselves
-        cls.__label__ = label or class_label(cls.__name__)
-        cls._fields_cache = None
-        with contextlib.suppress(NameError):  # a forward reference; resolved on first use
-            cls.fields()
-
-    @classmethod
-    def fields(cls) -> dict[str, FieldInfo]:
-        cached = cls.__dict__.get("_fields_cache")
-        if cached is None:
-            cached = cls._collect_fields()
-            cls._fields_cache = cached
-        return cached
-
-    @classmethod
-    def _collect_fields(cls) -> dict[str, FieldInfo]:
-        raise NotImplementedError
-
-    def __init__(self, **values: Any):
-        cls = type(self)
-        fields = cls.fields()
-        unknown = set(values) - set(fields)
-        if unknown:
-            raise InvalidFactError(f"{cls.__name__} has no field(s) {sorted(unknown)}")
-        for name, f in fields.items():
-            object.__setattr__(self, name, _coerce_field(f, values.get(name, _MISSING), cls.__name__))
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        raise AttributeError(f"{type(self).__name__} instances are immutable")
-
-    def __delattr__(self, name: str) -> None:
-        raise AttributeError(f"{type(self).__name__} instances are immutable")
-
-    def _values(self) -> dict[str, Any]:
-        return {n: getattr(self, n) for n in type(self).fields()}
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, _Record) and type(self) is type(other) and self._values() == other._values()
-
-    def __hash__(self) -> int:
-        return hash((type(self), tuple(self._values().items())))
-
-    def __repr__(self) -> str:
-        args = ", ".join(f"{k}={v!r}" for k, v in self._values().items())
-        return f"{type(self).__name__}({args})"
-
-
-# --------------------------------------------------------------------------- entities
-
-class Entity(_Record):
-    """Base class for entities. Entities are not temporal: their attributes are overwritten in place."""
-
-    __abstract__: ClassVar[bool] = True
-
-    def __init_subclass__(cls, *, abstract: bool = False, label: str | None = None, **kwargs: Any):
-        cls.__abstract__ = abstract
-        super().__init_subclass__(label=label, **kwargs)
-
-    @classmethod
-    def _collect_fields(cls) -> dict[str, FieldInfo]:
-        fields: dict[str, FieldInfo] = {}
-        for klass in reversed(cls.__mro__):
-            if not (isinstance(klass, type) and issubclass(klass, Entity)) or klass is Entity:
+    def __init__(self, types: Iterable[type]):
+        self.entities: dict[str, type[Entity]] = {}
+        self.facts: dict[str, type[Fact]] = {}
+        pending = list(types)
+        seen: set[type] = set()
+        while pending:
+            t = pending.pop()
+            if t in seen:
                 continue
-            for name, tp in own_annotations(klass).items():
-                where = f"{klass.__name__}.{name}"
-                check_name(klass, name)
-                if isinstance(tp, Marker):
-                    if tp.kind != "key":
-                        raise ModelError(f"{where}: {tp.kind.title()}[...] belongs on a Fact, not an Entity")
-                    fields[name] = attribute_field(klass, name, tp.arg, where, kind="key")
-                else:
-                    fields[name] = attribute_field(klass, name, tp, where)
-        keys = [f for f in fields.values() if f.kind == "key"]
-        if len(keys) > 1:
-            raise ModelError(f"{cls.__name__}: has {len(keys)} keys; only one is supported")
-        if not keys and not cls.__abstract__:
-            raise ModelError(f"{cls.__name__}: needs a Key[...] attribute so facts can refer to it")
-        check_labels_unique(cls, fields)
-        return fields
-
-    @classmethod
-    def key_field(cls) -> FieldInfo:
-        for f in cls.fields().values():
-            if f.kind == "key":
-                return f
-        raise ModelError(f"{cls.__name__} has no key")
-
-    @classmethod
-    def supertype(cls) -> type[Entity] | None:
-        for base in cls.__bases__:
-            if issubclass(base, Entity) and base is not Entity:
-                return base
-        return None
-
-    @classmethod
-    def ref(cls: type[E], key: Any) -> Ref[E]:
-        if cls.__abstract__:
-            raise ModelError(f"{cls.__name__} is abstract; refer to an entity by its concrete type")
-        f = cls.key_field()
-        assert f.value_type is not None
-        return Ref(cls, coerce_value(key, f.value_type, f"{cls.__name__}.{f.name}"))
-
-    def __init__(self, **values: Any):
-        if type(self).__abstract__:
-            raise InvalidFactError(f"{type(self).__name__} is abstract and can't be instantiated")
-        super().__init__(**values)
-
-
-# --------------------------------------------------------------------------- facts
-
-F = TypeVar("F", bound="Fact")
-
-
-class Fact(_Record):
-    """Base class for bitemporal facts. Each concrete subclass becomes a subtype of ``bitemporal-fact``."""
-
-    def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
-        if any(issubclass(b, Fact) and b is not Fact for b in cls.__bases__):
-            raise ModelError(f"{cls.__name__}: subclassing a fact type isn't supported yet")
-        if (label or class_label(cls.__name__)) == BASE_FACT_LABEL:
-            raise ModelError(f"{cls.__name__}: '{BASE_FACT_LABEL}' is reserved")
-        super().__init_subclass__(label=label, **kwargs)
-
-    @classmethod
-    def _collect_fields(cls) -> dict[str, FieldInfo]:
-        fields: dict[str, FieldInfo] = {}
-        for name, tp in own_annotations(cls).items():
-            where = f"{cls.__name__}.{name}"
-            check_name(cls, name)
-            if isinstance(tp, Marker):
-                if tp.kind == "key":
-                    raise ModelError(f"{where}: facts can't have a Key; identity comes from Subject roles")
-                f = _role_field(cls, name, tp, where)
-                if f.label == SUBJECT_ROLE:
-                    raise ModelError(f"{where}: the role name '{SUBJECT_ROLE}' is reserved")
+            seen.add(t)
+            if isinstance(t, type) and issubclass(t, Fact) and t is not Fact:
+                self._register(t)
+                pending.extend(p for f in t.fields().values() for p in f.players)
+            elif isinstance(t, type) and issubclass(t, Entity) and t is not Entity:
+                t.fields()
+                self._register(t)
+                supertype = t.supertype()
+                if supertype is not None:
+                    pending.append(supertype)
             else:
-                f = attribute_field(cls, name, tp, where)
-            fields[name] = f
-        if not any(f.kind == "subject" for f in fields.values()):
-            raise ModelError(f"{cls.__name__}: a fact needs at least one Subject[...] role to identify it")
-        check_labels_unique(cls, fields)
-        return fields
+                raise ModelError(f"{t!r} is not an Entity or Fact subclass")
+        self.attributes = self._collect_attributes()
 
-    @classmethod
-    def subject_fields(cls) -> dict[str, FieldInfo]:
-        return {n: f for n, f in cls.fields().items() if f.kind == "subject"}
+    def _register(self, t: type[Entity] | type[Fact]) -> None:
+        label = t.__label__
+        other = self.entities.get(label) or self.facts.get(label)
+        if other is not None and other is not t:
+            raise ModelError(f"{t.__name__} and {other.__name__} both use the TypeQL label '{label}'")
+        if label in TIMESTAMP_LABELS or label in (BASE_FACT_LABEL, SUBJECT_ROLE):
+            raise ModelError(f"{t.__name__}: the label '{label}' is reserved")
+        if issubclass(t, Fact):
+            self.facts[label] = t
+        else:
+            self.entities[label] = t
 
-    @classmethod
-    def content_fields(cls) -> dict[str, FieldInfo]:
-        return {n: f for n, f in cls.fields().items() if f.kind != "subject"}
+    def _collect_attributes(self) -> dict[str, type]:
+        attrs: dict[str, tuple[type, str]] = {}
+        types: list[type[Entity] | type[Fact]] = [*self.entities.values(), *self.facts.values()]
+        for t in types:
+            for f in t.fields().values():
+                if f.is_role:
+                    continue
+                assert f.value_type is not None
+                if f.label in TIMESTAMP_LABELS:
+                    raise ModelError(f"{t.__name__}.{f.name}: '{f.label}' is reserved")
+                prev = attrs.get(f.label)
+                if prev and prev[0] is not f.value_type:
+                    raise ModelError(
+                        f"attribute '{f.label}' is {prev[0].__name__} in {prev[1]} but "
+                        f"{f.value_type.__name__} in {t.__name__}; TypeQL attribute types are global")
+                attrs[f.label] = (f.value_type, t.__name__)
+        return {label: vt for label, (vt, _) in attrs.items()}
 
-    def subjects(self) -> dict[str, Ref[Any]]:
-        return {n: getattr(self, n) for n in type(self).subject_fields()}
+    def fact_type(self, which: type[Fact] | str) -> type[Fact]:
+        if isinstance(which, str):
+            for t in self.facts.values():
+                if which in (t.__label__, t.__name__):
+                    return t
+            raise ModelError(f"no fact type named '{which}' in this model")
+        if self.facts.get(getattr(which, "__label__", "")) is not which:
+            raise ModelError(f"{which!r} is not a fact type in this model")
+        return which
 
-    def content(self) -> dict[str, Any]:
-        return {n: getattr(self, n) for n in type(self).content_fields()}
+    def entity_type(self, label: str) -> type[Entity]:
+        try:
+            return self.entities[label]
+        except KeyError:
+            raise ModelError(f"no entity type '{label}' in this model") from None
 
+    def check_entity(self, t: type[Any]) -> None:
+        if self.entities.get(getattr(t, "__label__", "")) is not t:
+            raise ModelError(f"{t.__name__} is not an entity type in this model")
 
-def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[str, Ref[Any]]:
-    """Validate the identifying role players of one timeline."""
-    expected = fact_type.subject_fields()
-    if set(subjects) != set(expected):
-        missing, extra = set(expected) - set(subjects), set(subjects) - set(expected)
-        detail = "; ".join(filter(None, [
-            f"missing {sorted(missing)}" if missing else "",
-            f"not subjects: {sorted(extra)}" if extra else "",
-        ]))
-        raise InvalidFactError(f"{fact_type.__name__} timelines are identified by {sorted(expected)} ({detail})")
-    return {n: _coerce_field(f, subjects[n], fact_type.__name__) for n, f in expected.items()}
+    def key_labels(self, fact_type: type[Fact]) -> list[str]:
+        """The key attribute labels of every entity type in the model that can play one of the fact's
+        roles (subtypes of a declared player included), sorted.
 
-
-def coerce_content(fact_type: type[Fact], content: Mapping[str, Any], *, partial: bool) -> dict[str, Any]:
-    """Validate content fields. With ``partial``, only the given fields (a patch)."""
-    fields = fact_type.content_fields()
-    unknown = set(content) - set(fields)
-    if unknown:
-        subjects = unknown & set(fact_type.subject_fields())
-        hint = f" ({sorted(subjects)} identify the timeline and can't be changed)" if subjects else ""
-        raise InvalidFactError(f"{fact_type.__name__} has no content field(s) {sorted(unknown)}{hint}")
-    names = content if partial else fields
-    return {n: _coerce_field(fields[n], content.get(n, _MISSING), fact_type.__name__) for n in names}
+        TypeDB rejects a pattern that names an attribute type no candidate could own, so a query over
+        a fact's players must list only these.
+        """
+        players = tuple(p for f in fact_type.fields().values() for p in f.players)
+        return sorted({e.key_field().label for e in self.entities.values()
+                       if not e.__abstract__ and issubclass(e, players)})
