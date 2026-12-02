@@ -19,8 +19,8 @@ A concrete fact type subtypes it. Roles that **identify** the fact specialise `s
 The other roles and the attributes are **versioned content**. 
 All the versions of a fact that share the same subjects make up one **timeline**. 
 Versions are never deleted. A write closes versions in system time and inserts new ones. 
-Intervals are half-open, `[from, to)`. A missing `-to` means "open".
-Every time passed to the library must be a timezone-aware `datetime`. Naive datetimes are rejected. A bare `date` means midnight in a configured timezone, which defaults to UTC. All four timestamps are stored as `datetime-tz`.
+Intervals are half-open, `[from, to)`. A missing `-to` means "open". An `Interval` is always a span that could be stored on a version: it has a start, and its end, if any, is after its start.
+Every time passed to the library must be a timezone-aware `datetime`. Naive datetimes and bare `date`s are rejected. All four timestamps are stored as `datetime-tz`.
 
 Because we keep that schema, any database the library manages can still be queried with the TypeQL from the blog posts.
 
@@ -49,7 +49,7 @@ Mapping rules:
 
 | Python                                                             | TypeQL                                                                                                              |
 |:-------------------------------------------------------------------|:--------------------------------------------------------------------------------------------------------------------|
-| class name `Employment`, field `daily_rate`                        | `employment`, `daily-rate` (kebab-case; overridable with `Field(name=...)`)                                         |
+| class name `Employment`, field `daily_rate`                        | `employment`, `daily-rate` (kebab-case; overridable with `class Employment(Fact, label=...)` and `Field(name=...)`) |
 | `str` / `int` / `float` / `bool` / `Decimal` / `date` / `datetime` | `string` / `integer` / `double` / `boolean` / `decimal` / `date` / `datetime-tz`                                    |
 | `T`                                                                | `@card(1..1)`                                                                                                       |
 | `T \| None`                                                        | `@card(0..1)`                                                                                                       |
@@ -85,12 +85,16 @@ define
 
 Model-definition validation, done when the class is created:
 - A fact has at least one `Subject` or exactly one `FactId`.
-- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at` and `known_at`. This keeps keyword arguments unambiguous (§5).
+- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`. This keeps keyword arguments unambiguous (§5).
 - Every entity that a fact refers to has a `Key`. The library needs a stable handle to address an entity from Python.
 
 **`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
 
 **Only what's declared bitemporal is bitemporal.** **Decision:** entity attributes such as `Person.full_name` are ordinary TypeDB attributes. They are overwritten in place and have no history. A value only gets valid time and system time if it is declared as part of a `Fact`, in the way that post 1 turns a salary into a fact. The `Temporal[...]` sugar planned for Later (§8) is still an explicit opt-in. It generates that fact type for you.
+
+**The model.** A fact base manages one `Model`: the set of entity and fact types its schema is generated from. `Model([Employment, Charity])` includes the players of each fact's roles and the supertypes of each entity automatically. Subtypes are not discovered, so a subtype must be listed or referenced by a fact. Building the model checks that no two types share a TypeQL label, that no type uses a reserved label, and that each attribute label has one value type across the whole model, because TypeQL attribute types are global. Anywhere a model is accepted, a plain list of classes is too.
+
+**Instances are immutable.** Entity and fact instances can't be changed after creation: a fact changes by writing a new version, and an entity by inserting it again.
 
 **Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, has at least one subject, and has the timestamps), and builds the Python class at runtime. The string API (§5.4) uses this.
 
@@ -113,12 +117,17 @@ Algorithm (pure Python, no I/O):
 
 ```
 V = current versions of the timeline (no system-to) whose valid interval overlaps W, sorted
+U = []                                                   # versions the change leaves as they are
 for v in V:
-    close v at T                                   # system-to = T
-    if v.from < a:  insert (v.content, [v.from, a))     # left remnant
-    if v.to   > b:  insert (v.content, [b, v.to))       # right remnant
+    if not Retract and new(v) == v.content:              # new(v) is Δ(v.content) for Patch, C for Replace
+        U += v.valid;  continue
+    close v at T                                         # system-to = T
+    if v.from < a:  insert (v.content, [v.from, a))      # left remnant
+    if v.to   > b:  insert (v.content, [b, v.to))        # right remnant
     if Patch:       insert (Δ(v.content), [max(v.from,a), min(v.to,b)))
-if Replace:         insert (C, W)
+if Replace:
+    for each maximal piece P of W not covered by U:
+        insert (C, P)
 every insert gets system-from = T
 ```
 
@@ -130,13 +139,15 @@ Checking this against the worked examples:
 | Moved to Globex at 250 from 1 Mar (event 4)            | Patch `{employer: globex, daily_rate: 250}` from 1 Mar | Left remnant Acme/211 for `[15 Feb, 1 Mar)`, then Globex/250                          |
 | Resigns, last day 31 Aug (event 5)                     | Retract over `[1 Sep, ∞)`                              | Left remnant Globex/250 for `[1 Mar, 1 Sep)`                                          |
 | `notes.md` "advanced case": 150 for `[20 Apr, 20 May)` | Patch `{amount: 150}` over that interval               | 100 / 150 / 200, with the 200 version left alone                                      |
-| Entered against the wrong person                       | Retract over `(-∞, ∞)`                                 | All current versions closed, nothing inserted                                         |
+| Entered against the wrong person                       | Retract over all of the timeline's valid time          | All current versions closed, nothing inserted                                         |
 
 This produces exactly the six-row tables in both blog posts.
 
-**Where an interval ends when no `valid_to` is given.** The blog pipelines let the new version inherit the old version's `valid-to`. In other words, "from `a` until the next recorded change". **Decision:** this is the default, `valid_to=UNTIL_NEXT_CHANGE`, and the API docs must say so prominently. The end `b` is resolved to the end of the version covering `a`. If no version covers `a`, it is the start of the next version, or open. To mean "from `a` onwards, overriding everything later", pass `valid_to=None` explicitly.
+**Where an interval ends when no `valid_to` is given.** The blog pipelines let the new version inherit the old version's `valid-to`. In other words, "from `a` until the next recorded change". **Decision:** this is the default, `valid_to=UNTIL_NEXT_CHANGE`, and the API docs must say so prominently. The end `b` is resolved to the end of the version covering `a`. If no version covers `a`, it is the start of the next version, or open. It is resolved from the current versions before the write is planned (§4.2), so the planner only ever sees a concrete `W`. In the same way, a retraction with no arguments starts at the earliest current version, and a timeline with no versions has nothing to retract. `valid_to` can't be given without `valid_from`. To mean "from `a` onwards, overriding everything later", pass `valid_to=None` explicitly.
 
 **No coalescing.** **Decision:** adjacent versions are never merged, even when a write leaves them with identical content. A write only touches the versions that overlap its interval, and every boundary that was recorded is kept.
+
+**Unchanged versions are left alone.** A write records a new belief only where the belief actually changes. A version that a `Patch` or `Replace` would leave with the same content is not closed and re-inserted. A `Replace` inserts its content only over the parts of `W` not already holding it, so an identical `put` writes nothing.
 
 **Patch deltas.** A delta is a mapping from field to new value. For optional and multi-valued fields there are operators, which cover the add, remove and replace cases listed in `notes.md`:
 
@@ -146,17 +157,18 @@ This produces exactly the six-row tables in both blog posts.
 {"skills": Add("rust"), "tags": Remove("temp")}
 ```
 
-Patching a gap is an error by default (`on_gap="error" | "skip"`), because there is nothing to patch.
+Patching a gap is an error by default, because there is nothing to patch. What to do with gaps is part of the patch: `Patch(Δ, on_gap="error" | "skip")`, written `emp.patch(..., on_gap="skip")` in the API.
 
 ### 4.2 How a splice executes
 
 Each public write runs in a single TypeDB write transaction:
 
-1. **Read.** One concept-row query returns the timeline's overlapping current versions, with their IIDs, attributes and role players. It is generic (`$v has $a`, `$v links ($r: $p)`), so it also copies content the Python model doesn't know about. That matters for adopted schemas.
-2. **Plan.** `plan_splice(versions, change, W, T) -> WritePlan` is a pure function. It is unit-tested without a database, including property-based tests (Hypothesis): no overlaps, coverage outside `W` is preserved, and every closed version keeps its valid time.
-3. **Write.** The plan is rendered to TypeQL. Old versions and role players are addressed by `iid`, so the queries are flat `update` and `insert` statements. The `try {}` gymnastics from the blog posts aren't needed, because the optional values were already resolved in Python.
-4. **Verify.** A version of `overlapping-current-facts()` limited to this timeline must return nothing. Otherwise the transaction is rolled back with `OverlapError`.
-5. **Commit.** An isolation conflict is raised as `ConcurrentWriteError` (§4.4).
+1. **Read.** One concept-row query returns all of the timeline's current versions, not only those overlapping the write: step 2 needs the versions around `a` to resolve `W`. It returns them with their IIDs and the attributes and role players the model declares. **Decision:** the library assumes each fact type's schema matches its Python class, so a version has no content the class doesn't declare. Anything else on a version is not carried into the versions that replace it.
+2. **Resolve.** The write's `valid_from` and `valid_to` are turned into a concrete `W = [a, b)` from the versions just read: `UNTIL_NEXT_CHANGE` and the start of a retraction with no arguments are resolved as in §4.1. This is a pure function, tested on its own.
+3. **Plan.** `plan_splice(versions, change, W) -> WritePlan` is a pure function. The plan lists versions to close and versions to insert, without system times; step 4 stamps them all with the transaction's single `T` (§4.3). It is unit-tested without a database, including property-based tests (Hypothesis): no overlaps, coverage outside `W` is preserved, and every closed version keeps its valid time.
+4. **Write.** The plan is rendered to TypeQL. Old versions and role players are addressed by `iid`, so the queries are flat `update` and `insert` statements. The `try {}` gymnastics from the blog posts aren't needed, because the optional values were already resolved in Python.
+5. **Verify.** A version of `overlapping-current-facts()` limited to this timeline must return nothing. Otherwise the transaction is rolled back with `OverlapError`.
+6. **Commit.** An isolation conflict is raised as `ConcurrentWriteError` (§4.4). A write whose plan is empty commits nothing.
 
 ### 4.3 System time
 
@@ -198,7 +210,7 @@ The anchor isn't linked to the versions. Its `anchor-id` is derived deterministi
 - Identity gets a real `@key` after all. Two writers that both create the anchor for a new timeline conflict on the key (the last row of the table above). This resolves the `@key` problem raised in `notes.md`.
 
 **Behaviour.**
-- The splice (§4.2) reads the anchor in step 1 and writes it in step 3. The write inserts the anchor with `revision 1` if it doesn't exist yet, and otherwise sets `revision` to the old value plus one.
+- The splice (§4.2) reads the anchor in step 1 and writes it in step 4. The write inserts the anchor with `revision 1` if it doesn't exist yet, and otherwise sets `revision` to the old value plus one.
 - An `[STC2]` isolation conflict at commit is raised as `ConcurrentWriteError`. It is retryable. By default the library re-reads, re-plans and retries up to 3 times, with jitter, taking a new `T` each time. `retries=0` turns this off.
 - Raw TypeQL writes to a fact (§5.6) aren't protected unless they also bump the anchor. `Employment.tql.bump_anchor(...)` renders the statement. `fb.check()` (§6) reports any overlaps that get through.
 
@@ -222,14 +234,26 @@ This avoids versions that open and close at the same instant `T`.
 
 ```python
 fb = FactBase.connect("localhost:1729", database="payroll",
-                      model=[Person, Company, Employment],
-                      credentials=..., clock=SystemClock())
+                      model=[Person, Company, Employment],   # or a Model (§3)
+                      username="admin", password="...",       # required: there are no default credentials
+                      tls=False, clock=SystemClock())
 fb.migrate()
+```
+
+`tls=True` encrypts the connection and checks the server's certificate against the system's trusted certificates. `fb.close()` closes the connection; `with FactBase.connect(...) as fb:` closes it on leaving the block.
+
+To share one connection between several fact bases, or with other code, open the driver yourself and pass it in. The fact base then never closes it:
+
+```python
+driver = open_driver("localhost:1729", username="admin", password="...", tls=False)
+fb = FactBase(driver, "payroll", [Person, Company, Employment])
+...
+driver.close()
 ```
 
 ### 5.2 Timelines: the main handle
 
-A timeline is one fact's identity. Most calls go through it:
+A timeline is one fact's identity. Most calls go through its handle, a `TimelineHandle`:
 
 ```python
 alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))   # entities are plain, not temporal
@@ -247,7 +271,7 @@ emp.retract(valid_from=..., valid_to=...)                             # Retract 
 # reads
 emp.get(valid_at=mar20)                        # current belief: Version | None
 emp.get(valid_at=mar20, known_at=mar20_noon)   # belief as of then
-emp.history(known_at=None)                     # valid-time timeline as believed at known_at (default now)
+emp.history(known_at=None)                     # Timeline: valid-time timeline as believed at known_at (default now)
 emp.audit()                                    # every version, superseded ones included (the six-row table)
 ```
 
@@ -268,9 +292,18 @@ class Version(Generic[F]):
     valid: Interval             # [from, to); to=None means open
     system: Interval
     iid: str                    # for escape hatches
+    # is_current: True while the version is still believed (no system end)
+
+@dataclass(frozen=True)
+class WriteResult:
+    at: datetime                # the write's system time
+    superseded: int             # versions closed in system time
+    asserted: int               # versions inserted
 ```
 
 `Version` forwards attribute access to `fact`, so `v.daily_rate` works. Role players come back as `Ref`s. `fb.load(ref)` fetches the entity's attributes when they are needed. History is returned as a `Timeline` sequence. It has `.at(t)`, `.to_rows()` and `.to_pandas()` (the last needs an optional extra).
+
+Every write returns a `WriteResult`. A write that changes nothing (§4.1) returns `superseded == asserted == 0`.
 
 ### 5.4 Strings instead of classes
 
@@ -301,6 +334,7 @@ fb.facts_about(alex, known_at=...)                                  # every bite
    `$f` is bound to the fact. The library appends `true == holds-as-of($f, ...)` and its own fetch.
 2. **Fragments**, for writing your own queries: `Employment.tql.holds_as_of("$e", vt, tt)` returns a pattern string. `tql.literal(dt)` formats values.
 3. **Raw queries**: `fb.query(typeql, write=False)` returns driver results. `fb.transaction()` exposes `.raw` with the driver transaction, so raw TypeQL and library writes can share one commit. Raw queries can call the generated schema functions (`holds-as-of`, `holds-at`, `overlapping-current-facts`), which are ordinary TypeDB functions available to any client. Once anchors are added (§4.4), raw writes to fact versions should bump the timeline's anchor.
+4. **The driver**: `fb.driver` is the underlying TypeDB driver, for anything the library doesn't cover, such as managing databases or users. Nothing done through it is checked by the library.
 
 ## 6. Enforcement
 
@@ -308,7 +342,7 @@ fb.facts_about(alex, known_at=...)                                  # every bite
 |:---------------------------------------------------------------------------------------------------------------|:----------------------------------------------------------------------|
 | Timestamps present and single-valued; fact shape                                                               | TypeDB schema (`@card`, types)                                        |
 | Entity identity                                                                                                | TypeDB `@key`                                                         |
-| No two current versions of a timeline overlap in valid time                                                    | Per-write check (§4.2 step 4); `fb.check()` checks the whole database |
+| No two current versions of a timeline overlap in valid time                                                    | Per-write check (§4.2 step 5); `fb.check()` checks the whole database |
 | System time is append-only: versions aren't deleted, `system-to` is set once, valid time isn't edited in place | The single write path; `fb.check()` checks `system-from < system-to`  |
 | System time is monotonic per timeline                                                                          | Clock guard (§4.3)                                                    |
 | Concurrent writes to one timeline don't interleave                                                             | TypeDB isolation conflicts (same version only); timeline anchor for all cases, Later (§4.4) |
@@ -321,20 +355,28 @@ Raw writes (§5.6) can break the rows the schema can't express. `fb.check()` (al
 
 ```
 bitemporal/
-  model.py        Entity, Fact, Key, Subject, Role, FactId, field descriptors, registry
-  schema.py       TypeQL define generation, introspection (from_schema), migrate/diff
+  fields.py       Key, Subject, Role markers; Field; naming rules; annotation parsing
+  values.py       checking and normalising scalar values (types, time zones, finiteness)
+  model.py        Ref, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
+  registry.py     Model: the entity and fact types one fact base manages
+  schema.py       TypeQL define generation, introspection (from_schema, v0.2), migrate/diff (v0.3)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
-  splice.py       plan_splice: pure planner + in-memory overlay for transactions
-  render.py       WritePlan / read specs -> TypeQL strings; literal formatting
-  store.py        FactBase, Timeline, Snapshot, Transaction; driver session management
-  results.py      Version, Ref, decoding concept rows and fetch documents
-  checks.py       invariant queries, fb.check()
+  splice.py       plan_splice: pure planner + in-memory overlay for transactions (v0.2)
+  render.py       every TypeQL query the library sends; literal formatting
+  timeline.py     TimelineHandle, UNSET; reading, writing and checking a timeline inside a transaction
+  store.py        FactBase: connecting, migrating, entities, raw queries; Snapshot, Transaction (v0.2)
+  results.py      Version, Timeline, WriteResult
+  checks.py       invariant queries, fb.check() (v0.2)
   clock.py        Clock, SystemClock, FixedClock
-  errors.py       OverlapError, ClockSkewError, GapError, SchemaMismatchError, ConcurrentWriteError
+  errors.py       BitemporalError and its subclasses (below)
+  _context.py     internal: the connection, model, clock and time handling a fact base shares with its timelines
+  _driver.py      internal: transactions, commit errors by TypeDB error code, decoding driver values
   tql/            static TypeQL (base schema, generic functions)
 ```
 
-Dependencies: `typedb-driver` (3.x) and Python 3.11+. The pandas integration is an optional extra.
+Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError` and `SchemaMismatchError` (for `from_schema`, v0.2). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
+
+Dependencies: `typedb-driver` 3.x and Python 3.11+. The pandas integration will be an optional extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
 
 Testing: `splice.py` and `render.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
 
