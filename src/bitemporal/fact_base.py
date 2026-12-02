@@ -23,7 +23,7 @@ from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
 from .model import Model
-from .records import Entity, F, Fact, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
+from .records import Entity, Fact, FactT, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
 from .results import Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
@@ -158,7 +158,7 @@ class FactBase:
     # ------------------------------------------------------------------ facts
 
     @overload
-    def timeline(self, fact_type: type[F], **subjects: Any) -> TimelineHandle[F]: ...
+    def timeline(self, fact_type: type[FactT], **subjects: Any) -> TimelineHandle[FactT]: ...
     @overload
     def timeline(self, fact_type: str, **subjects: Any) -> TimelineHandle[Fact]: ...
     def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineHandle[Any]:
@@ -170,8 +170,8 @@ class FactBase:
         return TimelineHandle(self._ctx, TimelineKey(fact_class, refs))
 
     @overload
-    def get(self, fact_type: type[F], *, valid_at: datetime,
-            known_at: datetime | None = None, **subjects: Any) -> Version[F] | None: ...
+    def get(self, fact_type: type[FactT], *, valid_at: datetime,
+            known_at: datetime | None = None, **subjects: Any) -> Version[FactT] | None: ...
     @overload
     def get(self, fact_type: str, *, valid_at: datetime,
             known_at: datetime | None = None, **subjects: Any) -> Version[Fact] | None: ...

@@ -7,13 +7,13 @@ from datetime import datetime
 from typing import Any, Generic
 
 from .interval import Interval
-from .records import F
+from .records import FactT
 
 
 @dataclass(frozen=True)
-class Version(Generic[F]):
+class Version(Generic[FactT]):
     """One version of a fact: its content, when it held (valid) and when it was believed (system)."""
-    fact: F
+    fact: FactT
     valid: Interval
     system: Interval
     iid: str

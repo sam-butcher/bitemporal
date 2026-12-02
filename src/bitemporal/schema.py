@@ -12,7 +12,7 @@ FUNCTION_NAMES = ("holds-as-of", "holds-at", "overlapping-current-facts")
 
 
 def _tql(name: str) -> str:
-    return files("bitemporal").joinpath("tql", f"{name}.tql").read_text()
+    return files("bitemporal").joinpath("typeql", f"{name}.tql").read_text()
 
 
 def base_schema() -> str:

@@ -41,13 +41,13 @@ from .values import coerce_value
 
 # --------------------------------------------------------------------------- references
 
-E = TypeVar("E", bound="Entity")
+EntityT = TypeVar("EntityT", bound="Entity")
 
 
 @dataclass(frozen=True)
-class Ref(Generic[E]):
+class Ref(Generic[EntityT]):
     """A reference to an entity by its concrete type and key value."""
-    type: type[E]
+    type: type[EntityT]
     key: Any
 
     def __repr__(self) -> str:
@@ -59,10 +59,10 @@ T = TypeVar("T")
 Key = Annotated[T, FieldKind.KEY]
 """``Key[T]``: the entity's ``@key`` attribute. Entities only."""
 
-Subject = Annotated[Ref[E], FieldKind.SUBJECT]
+Subject = Annotated[Ref[EntityT], FieldKind.SUBJECT]
 """``Subject[E]``: a role that identifies the fact's timeline. Facts only. Its value is a ``Ref[E]``."""
 
-Role = Annotated[Ref[E], FieldKind.ROLE]
+Role = Annotated[Ref[EntityT], FieldKind.ROLE]
 """``Role[E]``, ``Role[A | B]``, ``Role[E] | None``, ``Sequence[Role[E]]``: a versioned role. Facts only.
 Its value is a ``Ref[E]`` (or None, or a sequence of them)."""
 
@@ -271,7 +271,7 @@ class Entity(_Record):
         return None
 
     @classmethod
-    def ref(cls: type[E], key: Any) -> Ref[E]:
+    def ref(cls: type[EntityT], key: Any) -> Ref[EntityT]:
         if cls.is_abstract:
             raise ModelError(f"{cls.__name__} is abstract; refer to an entity by its concrete type")
         field = cls.key_field()
@@ -286,7 +286,7 @@ class Entity(_Record):
 
 # --------------------------------------------------------------------------- facts
 
-F = TypeVar("F", bound="Fact")
+FactT = TypeVar("FactT", bound="Fact")
 
 
 class Fact(_Record):
@@ -337,9 +337,9 @@ Content = Mapping[str, Any]
 
 
 @dataclass(frozen=True)
-class TimelineKey(Generic[F]):
+class TimelineKey(Generic[FactT]):
     """What identifies one timeline: a fact type and its subject role players."""
-    fact_type: type[F]
+    fact_type: type[FactT]
     subjects: Subjects
 
     def __repr__(self) -> str:

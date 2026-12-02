@@ -21,7 +21,7 @@ from .errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, I
 from .fields import Cardinality, FieldInfo
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange, ValidTo
 from .model import Model
-from .records import Content, F, Ref, TimelineKey, coerce_content, stored_value
+from .records import Content, FactT, Ref, TimelineKey, coerce_content, stored_value
 from .results import Version, WriteResult
 from .splice import (
     UNSET,
@@ -40,20 +40,20 @@ from .values import utc_instant
 
 # --------------------------------------------------------------------------- the versions of a timeline
 
-class Timeline(Sequence[Version[F]]):
+class Timeline(Sequence[Version[FactT]]):
     """A timeline's versions as believed at one system time, in valid-time order. What ``history()`` returns.
 
     The versions don't overlap in valid time, so at any instant at most one of them holds.
     """
 
-    def __init__(self, versions: Iterable[Version[F]]):
+    def __init__(self, versions: Iterable[Version[FactT]]):
         self._versions = tuple(sorted(versions, key=lambda version: version.valid.start))
 
     @overload
-    def __getitem__(self, index: int) -> Version[F]: ...
+    def __getitem__(self, index: int) -> Version[FactT]: ...
     @overload
-    def __getitem__(self, index: slice) -> Timeline[F]: ...
-    def __getitem__(self, index: int | slice) -> Version[F] | Timeline[F]:
+    def __getitem__(self, index: slice) -> Timeline[FactT]: ...
+    def __getitem__(self, index: int | slice) -> Version[FactT] | Timeline[FactT]:
         if isinstance(index, slice):
             return Timeline(self._versions[index])
         return self._versions[index]
@@ -70,7 +70,7 @@ class Timeline(Sequence[Version[F]]):
     def __repr__(self) -> str:
         return f"Timeline({list(self._versions)!r})"
 
-    def at(self, instant: datetime) -> Version[F] | None:
+    def at(self, instant: datetime) -> Version[FactT] | None:
         """The version that holds at valid time ``instant``, or None if the fact didn't hold then."""
         instant = utc_instant(instant, "instant")
         for version in self._versions:
@@ -214,15 +214,15 @@ class TimelineTransaction:
 
 # --------------------------------------------------------------------------- the public handle
 
-class TimelineHandle(Generic[F]):
+class TimelineHandle(Generic[FactT]):
     """All the versions of one fact that share the same subjects."""
 
-    def __init__(self, context: Context, timeline: TimelineKey[F]):
+    def __init__(self, context: Context, timeline: TimelineKey[FactT]):
         self._ctx = context
         self._timeline = timeline
 
     @property
-    def fact_type(self) -> type[F]:
+    def fact_type(self) -> type[FactT]:
         return self._timeline.fact_type
 
     @property
@@ -294,7 +294,7 @@ class TimelineHandle(Generic[F]):
 
     # ------------------------------------------------------------------ reads
 
-    def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[F] | None:
+    def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[FactT] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
         valid_instant = utc_instant(valid_at, "valid_at")
         if known_at is None:
@@ -306,7 +306,7 @@ class TimelineHandle(Generic[F]):
             raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
         return versions[0] if versions else None
 
-    def history(self, *, known_at: datetime | None = None) -> Timeline[F]:
+    def history(self, *, known_at: datetime | None = None) -> Timeline[FactT]:
         """The valid-time timeline as believed now (or at ``known_at``), in valid-time order."""
         if known_at is None:
             believed = queries.current_pattern()
@@ -314,11 +314,11 @@ class TimelineHandle(Generic[F]):
             believed = queries.believed_at_pattern(utc_instant(known_at, "known_at"))
         return Timeline(self._read(believed))
 
-    def audit(self) -> list[Version[F]]:
+    def audit(self) -> list[Version[FactT]]:
         """Every version ever recorded, superseded ones included, in order of system time then valid time."""
         return sorted(self._read(), key=lambda version: (version.system.start, version.valid.start))
 
-    def _read(self, filter_pattern: str = "") -> list[Version[F]]:
+    def _read(self, filter_pattern: str = "") -> list[Version[FactT]]:
         with self._ctx.transaction(TransactionType.READ) as tx:
             return TimelineTransaction(tx, self._ctx.model, self._timeline).read_versions(filter_pattern)
 

@@ -371,7 +371,7 @@ bitemporal/
   errors.py       BitemporalError and its subclasses (below)
   _context.py     internal: the connection, model, clock and time handling a fact base shares with its timelines
   _driver.py      internal: transactions, commit errors by TypeDB error code, decoding driver values
-  tql/            static TypeQL (base schema, generic functions)
+  typeql/         static TypeQL (base schema, generic functions)
 ```
 
 Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError` and `SchemaMismatchError` (for `from_schema`, v0.2). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
