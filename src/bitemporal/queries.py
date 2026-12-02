@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
+from .fields import Cardinality
 from .records import Entity, Fact, Ref
 
 # --------------------------------------------------------------------------- values and entities
@@ -56,7 +57,7 @@ def entity_match(var: str, ref: Ref[Any]) -> str:
 def entity_insert(entity: Entity) -> str:
     owns = [f"has {f.label} {literal(v, f.value_type)}"
             for f in type(entity).fields().values()
-            for v in _items(getattr(entity, f.name), f.card)]
+            for v in _items(getattr(entity, f.python_name), f.cardinality)]
     return f"insert $e isa {type(entity).__label__}" + "".join(f", {o}" for o in owns) + ";"
 
 
@@ -69,8 +70,8 @@ def entity_load(ref: Ref[Any]) -> str:
     return f"match\n  {entity_match('$e', ref)}\n  $e isa! $t, has $a;\nselect $t, $a;"
 
 
-def _items(value: Any, card: str) -> Sequence[Any]:
-    if card == "many":
+def _items(value: Any, cardinality: Cardinality) -> Sequence[Any]:
+    if cardinality is Cardinality.MANY:
         return value
     return [] if value is None else [value]
 
@@ -158,7 +159,7 @@ def version_insert(var: str, fact_type: type[Fact], values: Mapping[str, Any], r
                    valid_from: datetime, valid_to: datetime | None, system_from: datetime) -> str:
     links, owns = [], []
     for name, f in fact_type.fields().items():
-        for item in _items(values.get(name), f.card):
+        for item in _items(values.get(name), f.cardinality):
             if f.is_role:
                 links.append(f"{f.label}: {refs.of(item)}")
             else:

@@ -9,6 +9,7 @@ import typing
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 from typing import Any, ClassVar
 
 from .errors import ModelError
@@ -33,7 +34,38 @@ TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
 BASE_FACT_LABEL = "bitemporal-fact"
 SUBJECT_ROLE = "subject"
 
-_CARD_ANNOTATIONS = {"one": "@card(1..1)", "optional": "@card(0..1)", "many": "@card(0..)"}
+
+
+class FieldKind(Enum):
+    KEY = "key"
+    ATTRIBUTE = "attribute"
+    SUBJECT = "subject"
+    ROLE = "role"
+
+    @property
+    def is_role(self) -> bool:
+        return self in (FieldKind.SUBJECT, FieldKind.ROLE)
+
+    @property
+    def marker_name(self) -> str:
+        return self.value.title()
+
+
+class Cardinality(Enum):
+    ONE = "one"
+    OPTIONAL = "optional"
+    MANY = "many"
+
+    @property
+    def typeql_annotation(self) -> str:
+        return _CARDINALITY_ANNOTATIONS[self]
+
+
+_CARDINALITY_ANNOTATIONS = {
+    Cardinality.ONE: "@card(1..1)",
+    Cardinality.OPTIONAL: "@card(0..1)",
+    Cardinality.MANY: "@card(0..)",
+}
 
 
 # --------------------------------------------------------------------------- markers
@@ -43,32 +75,32 @@ class Marker:
 
     __slots__ = ("arg", "kind")
 
-    def __init__(self, kind: str, arg: Any):
+    def __init__(self, kind: FieldKind, arg: Any):
         self.kind = kind
         self.arg = arg
 
     def __repr__(self) -> str:
-        return f"{self.kind.title()}[{self.arg!r}]"
+        return f"{self.kind.marker_name}[{self.arg!r}]"
 
 
 class _MarkerType:
-    def __init__(self, kind: str):
+    def __init__(self, kind: FieldKind):
         self.kind = kind
 
     def __getitem__(self, arg: Any) -> Marker:
         return Marker(self.kind, arg)
 
     def __repr__(self) -> str:
-        return self.kind.title()
+        return self.kind.marker_name
 
 
-Key = _MarkerType("key")
+Key = _MarkerType(FieldKind.KEY)
 """``Key[T]``: the entity's ``@key`` attribute. Entities only."""
 
-Subject = _MarkerType("subject")
+Subject = _MarkerType(FieldKind.SUBJECT)
 """``Subject[E]``: a role that identifies the fact's timeline. Facts only."""
 
-Role = _MarkerType("role")
+Role = _MarkerType(FieldKind.ROLE)
 """``Role[E]``, ``Role[E | None]``, ``Role[list[E]]``, ``Role[A | B]``: a versioned role. Facts only."""
 
 
@@ -96,21 +128,17 @@ _LABEL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 class FieldInfo:
     """A parsed field declaration."""
 
-    name: str  # Python attribute name
-    label: str  # TypeQL attribute-type label, or role name
-    kind: str  # "key" | "attribute" | "subject" | "role"
-    card: str  # "one" | "optional" | "many"
+    python_name: str
+    label: str
+    kind: FieldKind
+    cardinality: Cardinality
     declared_by: type
-    value_type: type | None = None  # attributes
-    players: tuple[type, ...] = ()  # roles
+    value_type: type | None = None
+    players: tuple[type, ...] = ()
 
     @property
     def is_role(self) -> bool:
-        return self.kind in ("subject", "role")
-
-    @property
-    def typeql_card(self) -> str:
-        return _CARD_ANNOTATIONS[self.card]
+        return self.kind.is_role
 
 
 # --------------------------------------------------------------------------- naming
@@ -133,7 +161,7 @@ def _alternatives(tp: Any) -> tuple[Any, ...]:
     return (tp,)
 
 
-def shape(tp: Any, where: str) -> tuple[str, tuple[Any, ...]]:
+def shape(tp: Any, where: str) -> tuple[Cardinality, tuple[Any, ...]]:
     """Split an annotation into a cardinality and the alternatives it allows."""
     alts = list(_alternatives(tp))
     optional = type(None) in alts
@@ -144,20 +172,20 @@ def shape(tp: Any, where: str) -> tuple[str, tuple[Any, ...]]:
         inner = typing.get_args(alts[0])
         if len(inner) != 1:
             raise ModelError(f"{where}: list needs exactly one type argument")
-        return "many", _alternatives(inner[0])
+        return Cardinality.MANY, _alternatives(inner[0])
     if not alts:
         raise ModelError(f"{where}: annotation allows only None")
-    return ("optional" if optional else "one"), tuple(alts)
+    return (Cardinality.OPTIONAL if optional else Cardinality.ONE), tuple(alts)
 
 
-def attribute_field(owner: type, name: str, tp: Any, where: str, kind: str = "attribute") -> FieldInfo:
-    card, alts = shape(tp, where)
+def attribute_field(owner: type, name: str, tp: Any, where: str, kind: FieldKind = FieldKind.ATTRIBUTE) -> FieldInfo:
+    cardinality, alts = shape(tp, where)
     if len(alts) != 1 or alts[0] not in VALUE_TYPES:
         allowed = ", ".join(t.__name__ for t in VALUE_TYPES)
         raise ModelError(f"{where}: attribute type must be one of {allowed}, got {tp!r}")
-    if kind == "key" and card != "one":
+    if kind is FieldKind.KEY and cardinality is not Cardinality.ONE:
         raise ModelError(f"{where}: a Key can't be optional or a list")
-    return FieldInfo(name, declared_label(owner, name), kind, card, owner, value_type=alts[0])
+    return FieldInfo(name, declared_label(owner, name), kind, cardinality, owner, value_type=alts[0])
 
 
 def declared_label(owner: type, name: str) -> str:
@@ -184,9 +212,9 @@ def check_labels_unique(owner: type, fields: dict[str, FieldInfo]) -> None:
     seen: dict[str, str] = {}
     for f in fields.values():
         if f.label in seen:
-            raise ModelError(f"{owner.__name__}: fields '{seen[f.label]}' and '{f.name}' both use the "
+            raise ModelError(f"{owner.__name__}: fields '{seen[f.label]}' and '{f.python_name}' both use the "
                              f"TypeQL label '{f.label}'")
-        seen[f.label] = f.name
+        seen[f.label] = f.python_name
 
 
 def check_name(owner: type, name: str) -> None:

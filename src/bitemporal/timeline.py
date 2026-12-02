@@ -17,11 +17,12 @@ from typedb.driver import Transaction, TransactionType
 from . import _driver, queries
 from ._context import Context
 from .errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, InvalidFactError, OverlapError
+from .fields import Cardinality
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange, ValidTo
 from .model import Model
 from .records import F, Fact, Ref, coerce_content
 from .results import Version, WriteResult
-from .splice import Change, Patch, Replace, Retract, StoredVersion, plan_splice, resolve_window
+from .splice import Change, OnGap, Patch, Replace, Retract, StoredVersion, plan_splice, resolve_window
 from .values import require_aware
 
 
@@ -109,14 +110,14 @@ def read_versions(tx: Transaction, model: Model, fact_type: type[F], subjects: M
         cls = model.entity_type(row.get("pt").get_label())
         key = row.get("k")
         if key.get_type().get_label() == cls.key_field().label:
-            players[iid][f.name].add(Ref(cls, _driver.from_driver_value(key.get_value())))
+            players[iid][f.python_name].add(Ref(cls, _driver.from_driver_value(key.get_value())))
 
     versions = []
     for iid, by_label in attrs.items():
         values: dict[str, Any] = {}
         for name, f in fact_type.fields().items():
             found = sorted(players[iid][name], key=repr) if f.is_role else sorted(by_label.get(f.label, set()))
-            values[name] = found if f.card == "many" else (found[0] if found else None)
+            values[name] = found if f.cardinality is Cardinality.MANY else (found[0] if found else None)
         versions.append(Version(fact_type(**values), Interval(_one(by_label, "valid-from"), _one(by_label, "valid-to")),
                                 Interval(_one(by_label, "system-from"), _one(by_label, "system-to")), iid))
     return versions
@@ -206,7 +207,7 @@ class TimelineHandle(Generic[F]):
         return self._write(Replace(values), valid_from, valid_to)
 
     def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
-              on_gap: str = "error", **delta: Any) -> WriteResult:
+              on_gap: OnGap = "error", **delta: Any) -> WriteResult:
         """Patch: every version overlapping ``[valid_from, valid_to)`` gets ``delta`` applied.
 
         Pass ``UNSET`` (or ``None``) to clear an optional field, or a list field. Patching valid time
@@ -216,7 +217,7 @@ class TimelineHandle(Generic[F]):
             raise InvalidFactError("patch needs at least one field to change")
         fields = self.fact_type.content_fields()
         cleared = {n for n, v in delta.items() if v is UNSET or v is None}
-        delta = {n: ((() if n in fields and fields[n].card == "many" else None) if n in cleared else v)
+        delta = {n: ((() if n in fields and fields[n].cardinality is Cardinality.MANY else None) if n in cleared else v)
                  for n, v in delta.items()}
         values = coerce_content(self.fact_type, delta, partial=True)
         return self._write(Patch(values, on_gap), valid_from, valid_to)

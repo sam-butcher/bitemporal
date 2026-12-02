@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from importlib.resources import files
 
-from .fields import VALUE_TYPES
+from .fields import VALUE_TYPES, FieldKind
 from .model import Model
 from .records import Entity, Fact
 
@@ -52,7 +52,10 @@ def _entity_definition(entity: type[Entity], plays: list[str]) -> str:
     for f in entity.fields().values():
         if f.declared_by is not entity:
             continue
-        clauses.append(f"owns {f.label} @key" if f.kind == "key" else f"owns {f.label} {f.typeql_card}")
+        if f.kind is FieldKind.KEY:
+            clauses.append(f"owns {f.label} @key")
+        else:
+            clauses.append(f"owns {f.label} {f.cardinality.typeql_annotation}")
     clauses += [f"plays {p}" for p in plays]
     return ",\n    ".join([head, *clauses]) + ";"
 
@@ -60,12 +63,12 @@ def _entity_definition(entity: type[Entity], plays: list[str]) -> str:
 def _fact_definition(fact: type[Fact]) -> str:
     clauses = [f"relation {fact.__label__} sub bitemporal-fact"]
     for f in fact.fields().values():
-        if f.kind == "subject":
-            clauses.append(f"relates {f.label} as subject {f.typeql_card}")
-        elif f.kind == "role":
-            clauses.append(f"relates {f.label} {f.typeql_card}")
+        if f.kind is FieldKind.SUBJECT:
+            clauses.append(f"relates {f.label} as subject {f.cardinality.typeql_annotation}")
+        elif f.kind is FieldKind.ROLE:
+            clauses.append(f"relates {f.label} {f.cardinality.typeql_annotation}")
         else:
-            clauses.append(f"owns {f.label} {f.typeql_card}")
+            clauses.append(f"owns {f.label} {f.cardinality.typeql_annotation}")
     return ",\n    ".join(clauses) + ";"
 
 

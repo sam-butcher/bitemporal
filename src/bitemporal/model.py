@@ -61,7 +61,7 @@ class Model:
                     continue
                 assert f.value_type is not None
                 if f.label in TIMESTAMP_LABELS:
-                    raise ModelError(f"{t.__name__}.{f.name}: '{f.label}' is reserved")
+                    raise ModelError(f"{t.__name__}.{f.python_name}: '{f.label}' is reserved")
                 prev = attrs.get(f.label)
                 if prev and prev[0] is not f.value_type:
                     raise ModelError(

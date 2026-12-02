@@ -21,6 +21,7 @@ from . import _driver, queries
 from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
+from .fields import Cardinality
 from .model import Model
 from .records import Entity, F, Ref, coerce_subjects, to_ref
 from .results import Version
@@ -140,8 +141,9 @@ class FactBase:
             attr = row.get("a")
             f = by_label.get(attr.get_type().get_label())
             if f is not None:
-                values[f.name].append(_driver.from_driver_value(attr.get_value()))
-        return cls(**{n: (vs if cls.fields()[n].card == "many" else vs[0]) for n, vs in values.items()})
+                values[f.python_name].append(_driver.from_driver_value(attr.get_value()))
+        fields = cls.fields()
+        return cls(**{n: (vs if fields[n].cardinality is Cardinality.MANY else vs[0]) for n, vs in values.items()})
 
     # ------------------------------------------------------------------ facts
 

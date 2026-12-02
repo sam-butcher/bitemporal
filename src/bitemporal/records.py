@@ -24,7 +24,9 @@ from .errors import InvalidFactError, ModelError
 from .fields import (
     BASE_FACT_LABEL,
     SUBJECT_ROLE,
+    Cardinality,
     FieldInfo,
+    FieldKind,
     Marker,
     attribute_field,
     check_labels_unique,
@@ -55,7 +57,7 @@ def to_ref(value: Any) -> Ref[Any]:
     if isinstance(value, Ref):
         return value
     if isinstance(value, Entity):
-        return Ref(type(value), getattr(value, type(value).key_field().name))
+        return Ref(type(value), getattr(value, type(value).key_field().python_name))
     raise TypeError(f"expected an entity or a Ref, got {value!r}")
 
 
@@ -65,13 +67,13 @@ _MISSING: Any = object()
 
 
 def _role_field(owner: type, name: str, marker: Marker, where: str) -> FieldInfo:
-    card, alts = shape(marker.arg, where)
+    cardinality, alts = shape(marker.arg, where)
     for alt in alts:
         if not (isinstance(alt, type) and issubclass(alt, Entity) and alt is not Entity):
             raise ModelError(f"{where}: role players must be Entity subclasses, got {alt!r}")
-    if marker.kind == "subject" and card != "one":
+    if marker.kind is FieldKind.SUBJECT and cardinality is not Cardinality.ONE:
         raise ModelError(f"{where}: a Subject identifies the timeline, so it must be exactly one entity")
-    return FieldInfo(name, declared_label(owner, name), marker.kind, card, owner, players=tuple(alts))
+    return FieldInfo(name, declared_label(owner, name), marker.kind, cardinality, owner, players=tuple(alts))
 
 
 def _coerce_one(field: FieldInfo, value: Any, where: str) -> Any:
@@ -89,15 +91,15 @@ def _coerce_one(field: FieldInfo, value: Any, where: str) -> Any:
 
 
 def _coerce_field(field: FieldInfo, value: Any, owner: str) -> Any:
-    where = f"{owner}.{field.name}"
+    where = f"{owner}.{field.python_name}"
     if value is _MISSING:
-        if field.card == "one":
+        if field.cardinality is Cardinality.ONE:
             raise InvalidFactError(f"{where} is required")
-        return None if field.card == "optional" else ()
-    if field.card != "many":
+        return None if field.cardinality is Cardinality.OPTIONAL else ()
+    if field.cardinality is not Cardinality.MANY:
         if value is not None:
             return _coerce_one(field, value, where)
-        if field.card == "optional":
+        if field.cardinality is Cardinality.OPTIONAL:
             return None
         raise InvalidFactError(f"{where} is required")
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
@@ -189,12 +191,12 @@ class Entity(_Record):
                 where = f"{klass.__name__}.{name}"
                 check_name(klass, name)
                 if isinstance(tp, Marker):
-                    if tp.kind != "key":
-                        raise ModelError(f"{where}: {tp.kind.title()}[...] belongs on a Fact, not an Entity")
-                    fields[name] = attribute_field(klass, name, tp.arg, where, kind="key")
+                    if tp.kind is not FieldKind.KEY:
+                        raise ModelError(f"{where}: {tp.kind.marker_name}[...] belongs on a Fact, not an Entity")
+                    fields[name] = attribute_field(klass, name, tp.arg, where, kind=FieldKind.KEY)
                 else:
                     fields[name] = attribute_field(klass, name, tp, where)
-        keys = [f for f in fields.values() if f.kind == "key"]
+        keys = [f for f in fields.values() if f.kind is FieldKind.KEY]
         if len(keys) > 1:
             raise ModelError(f"{cls.__name__}: has {len(keys)} keys; only one is supported")
         if not keys and not cls.__abstract__:
@@ -205,7 +207,7 @@ class Entity(_Record):
     @classmethod
     def key_field(cls) -> FieldInfo:
         for f in cls.fields().values():
-            if f.kind == "key":
+            if f.kind is FieldKind.KEY:
                 return f
         raise ModelError(f"{cls.__name__} has no key")
 
@@ -222,7 +224,7 @@ class Entity(_Record):
             raise ModelError(f"{cls.__name__} is abstract; refer to an entity by its concrete type")
         f = cls.key_field()
         assert f.value_type is not None
-        return Ref(cls, coerce_value(key, f.value_type, f"{cls.__name__}.{f.name}"))
+        return Ref(cls, coerce_value(key, f.value_type, f"{cls.__name__}.{f.python_name}"))
 
     def __init__(self, **values: Any):
         if type(self).__abstract__:
@@ -252,7 +254,7 @@ class Fact(_Record):
             where = f"{cls.__name__}.{name}"
             check_name(cls, name)
             if isinstance(tp, Marker):
-                if tp.kind == "key":
+                if tp.kind is FieldKind.KEY:
                     raise ModelError(f"{where}: facts can't have a Key; identity comes from Subject roles")
                 f = _role_field(cls, name, tp, where)
                 if f.label == SUBJECT_ROLE:
@@ -260,18 +262,18 @@ class Fact(_Record):
             else:
                 f = attribute_field(cls, name, tp, where)
             fields[name] = f
-        if not any(f.kind == "subject" for f in fields.values()):
+        if not any(f.kind is FieldKind.SUBJECT for f in fields.values()):
             raise ModelError(f"{cls.__name__}: a fact needs at least one Subject[...] role to identify it")
         check_labels_unique(cls, fields)
         return fields
 
     @classmethod
     def subject_fields(cls) -> dict[str, FieldInfo]:
-        return {n: f for n, f in cls.fields().items() if f.kind == "subject"}
+        return {n: f for n, f in cls.fields().items() if f.kind is FieldKind.SUBJECT}
 
     @classmethod
     def content_fields(cls) -> dict[str, FieldInfo]:
-        return {n: f for n, f in cls.fields().items() if f.kind != "subject"}
+        return {n: f for n, f in cls.fields().items() if f.kind is not FieldKind.SUBJECT}
 
     def subjects(self) -> dict[str, Ref[Any]]:
         return {n: getattr(self, n) for n in type(self).subject_fields()}

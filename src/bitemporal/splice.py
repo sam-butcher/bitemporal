@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from .errors import GapError, InvalidFactError
 from .interval import Interval, UntilNextChange, ValidTo
@@ -28,6 +28,10 @@ class StoredVersion:
     iid: str
     content: Mapping[str, Any]
     valid: Interval
+
+
+OnGap = Literal["error", "skip"]
+"""What a Patch does with valid time in its window that no version covers."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +49,7 @@ class Patch:
     and leaves the gaps empty.
     """
     delta: Mapping[str, Any]
-    on_gap: str = "error"
+    on_gap: OnGap = "error"
 
     def __post_init__(self) -> None:
         if self.on_gap not in ("error", "skip"):

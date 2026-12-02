@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from bitemporal import Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Role, Subject
-from bitemporal.fields import class_label
+from bitemporal.fields import Cardinality, FieldKind, class_label
 from bitemporal.records import coerce_content, coerce_subjects
 
 
@@ -47,12 +47,14 @@ def test_labels():
 
 def test_field_shapes():
     f = Employment.fields()
-    assert (f["employee"].kind, f["employee"].card, f["employee"].players) == ("subject", "one", (Person,))
-    assert (f["employer"].kind, f["employer"].players) == ("role", (Organisation, Government))
-    assert (f["manager"].card, f["manager"].players) == ("optional", (Person,))
-    assert (f["daily_rate"].kind, f["daily_rate"].value_type, f["daily_rate"].card) == ("attribute", float, "one")
-    assert Person.fields()["emails"].card == "many"
-    assert Person.fields()["person_id"].kind == "key"
+    assert (f["employee"].kind, f["employee"].cardinality, f["employee"].players) == (
+        FieldKind.SUBJECT, Cardinality.ONE, (Person,))
+    assert (f["employer"].kind, f["employer"].players) == (FieldKind.ROLE, (Organisation, Government))
+    assert (f["manager"].cardinality, f["manager"].players) == (Cardinality.OPTIONAL, (Person,))
+    assert (f["daily_rate"].kind, f["daily_rate"].value_type, f["daily_rate"].cardinality) == (
+        FieldKind.ATTRIBUTE, float, Cardinality.ONE)
+    assert Person.fields()["emails"].cardinality is Cardinality.MANY
+    assert Person.fields()["person_id"].kind is FieldKind.KEY
 
 
 def test_inherited_fields_and_supertypes():
