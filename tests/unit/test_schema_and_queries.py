@@ -122,7 +122,7 @@ def test_literals(value, value_type, expected):
 
 def test_timeline_pattern():
     assert timeline_pattern(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")})) == (
-        '$v isa! membership, links (member: $s0, club: $s1);\n'
+        '$f isa! membership, links (member: $s0, club: $s1);\n'
         '  $s0 isa person, has person-id "P-1";\n'
         '  $s1 isa club, has club-id "C";')
 
@@ -166,17 +166,25 @@ def test_interval():
 
 
 def test_one_query_reads_attributes_and_players_fetching_only_player_keys():
-    subjects = {"member": Person.ref("P-1"), "club": Club.ref("C")}
-    query = read_versions_query(TimelineKey(Membership, subjects), ["club-id", "person-id"])
-    assert "  try { $v has $a; };\n" in query
-    assert "  try { $v links ($r: $p); $p isa! $pt, has $k; { $k isa club-id; } or { $k isa person-id; }; };" in query
-    assert "try { $v links ($r: $p); $p isa! $pt, has $k; $k isa club-id; };" in read_versions_query(
-        TimelineKey(Membership, subjects), ["club-id"])
+    query = read_versions_query(Membership, [], ["club-id", "person-id"])
+    assert "  try { $f has $attribute; };\n" in query
+    assert ("  try { $f links ($role: $player); $player isa! $player-type, has $player-key; "
+            "{ $player-key isa club-id; } or { $player-key isa person-id; }; };") in query
+    assert "has $player-key; $player-key isa club-id; };" in read_versions_query(Membership, [], ["club-id"])
+
+
+def test_each_filter_is_its_own_stage_so_their_variables_cannot_collide():
+    query = read_versions_query(Membership, ["$f has $a;", "$a == 1;"], ["club-id"])
+    assert query.startswith(
+        "match\n  $f isa! membership;\nselect $f;\n"
+        "match\n  $f has $a;\nselect $f;\n"
+        "match\n  $a == 1;\nselect $f;\n"
+        "match\n  try { $f has $attribute; };")
 
 
 def test_overlap_check_calls_the_schema_function():
     query = overlapping_versions_query(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")}))
-    assert query.startswith("match\n  let $v, $other in overlapping-current-facts();\n  $v isa! membership")
+    assert query.startswith("match\n  let $f, $other in overlapping-current-facts();\n  $f isa! membership")
 
 
 def test_error_codes_are_read_from_messages():
@@ -202,10 +210,11 @@ def test_field_name_overrides_the_typeql_label():
     assert "plays contract:contractor" in schema and "plays contract:customer" in schema
     assert "daily-rate" not in schema and "worker-id" not in schema
     assert timeline_pattern(TimelineKey(Contract, {"worker": Worker.ref("W-1")})) == (
-        '$v isa! contract, links (contractor: $s0);\n'
+        '$f isa! contract, links (contractor: $s0);\n'
         '  $s0 isa worker, has staff-number "W-1";')
 
 
 def test_clock_guard_reads_both_system_timestamps_in_one_query():
     query = latest_system_time_query(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")}))
-    assert query.endswith("{ $v has system-from $t; } or { $v has system-to $t; };\nreduce $m = max($t);")
+    assert query.endswith(
+        "{ $f has system-from $time; } or { $f has system-to $time; };\nreduce $latest = max($time);")

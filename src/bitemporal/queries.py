@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from .fields import Cardinality
-from .records import Entity, Ref, TimelineKey
+from .records import Entity, Fact, Ref, TimelineKey
 from .splice import NewVersion
 
 # --------------------------------------------------------------------------- values and entities
@@ -71,69 +71,82 @@ def _values_of(value: Any, cardinality: Cardinality) -> Sequence[Any]:
     return [] if value is None else [value]
 
 
-# --------------------------------------------------------------------------- reading timelines
+# --------------------------------------------------------------------------- reading versions
 
-def timeline_pattern(timeline: TimelineKey[Any], variable: str = "$v") -> str:
-    """Binds ``variable`` to every version (current or not) of the timeline."""
+VERSION_NAME = "f"
+VERSION = f"${VERSION_NAME}"
+"""The variable that every read binds to a version. A user's ``match=`` pattern names the fact with it too."""
+
+
+def timeline_pattern(timeline: TimelineKey[Any]) -> str:
+    """Binds ``$f`` to every version (current or not) of the timeline."""
     fields = timeline.fact_type.subject_fields()
     links = ", ".join(f"{fields[name].label}: $s{i}" for i, name in enumerate(fields))
-    lines = [f"{variable} isa! {timeline.fact_type.typeql_label}, links ({links});"]
+    lines = [f"{VERSION} isa! {timeline.fact_type.typeql_label}, links ({links});"]
     lines += [entity_pattern(f"$s{i}", timeline.subjects[name]) for i, name in enumerate(fields)]
     return "\n  ".join(lines)
 
 
-def current_pattern(variable: str = "$v") -> str:
+def current_pattern() -> str:
     """The version is still believed: it has no system end."""
-    return f"not {{ {variable} has system-to $cur-st; }};"
+    return f"not {{ {VERSION} has system-to $system-to; }};"
 
 
-def believed_at_pattern(known_at: datetime, variable: str = "$v") -> str:
+def believed_at_pattern(known_at: datetime) -> str:
     """The version was believed at system time ``known_at``."""
     known = literal(known_at)
-    return (f"{variable} has system-from $bel-sf; $bel-sf <= {known}; "
-            f"not {{ {variable} has system-to $bel-st; $bel-st <= {known}; }};")
+    return (f"{VERSION} has system-from $system-from; $system-from <= {known}; "
+            f"not {{ {VERSION} has system-to $system-to; $system-to <= {known}; }};")
 
 
-def holds_at_pattern(valid_at: datetime, variable: str = "$v") -> str:
+def holds_at_pattern(valid_at: datetime) -> str:
     """The version holds at ``valid_at`` under current belief."""
-    return f"true == holds-at({variable}, {literal(valid_at)});"
+    return f"true == holds-at({VERSION}, {literal(valid_at)});"
 
 
-def holds_as_of_pattern(valid_at: datetime, known_at: datetime, variable: str = "$v") -> str:
+def holds_as_of_pattern(valid_at: datetime, known_at: datetime) -> str:
     """The version held at ``valid_at``, as believed at ``known_at``."""
-    return f"true == holds-as-of({variable}, {literal(valid_at)}, {literal(known_at)});"
+    return f"true == holds-as-of({VERSION}, {literal(valid_at)}, {literal(known_at)});"
 
 
-def read_versions_query(timeline: TimelineKey[Any], player_key_labels: Sequence[str], filter_pattern: str = "") -> str:
-    """Everything a read needs about each version ``$v``: its attributes ``$a`` (timestamps included),
-    and for each role player its role ``$r``, concrete type ``$pt`` and key ``$k``.
+def read_versions_query(fact_type: type[Fact], filter_patterns: Sequence[str],
+                        player_key_labels: Sequence[str]) -> str:
+    """Everything a read needs about each version of ``fact_type`` that passes every filter.
 
-    The two parts are independent ``try`` blocks, so a version comes back as one row per pairing of an
-    attribute with a role player, for the caller to de-duplicate. Only the players' key attributes are
-    fetched: ``player_key_labels`` lists the keys of every entity type that can play one of the roles.
+    Each filter is a pattern on ``$f`` and runs as its own stage, ending in ``select $f``, so the
+    filters' other variables can't collide with each other or with the read. The read stage returns
+    each version's attributes (timestamps included) as ``$attribute``, and for each role player its
+    ``$role``, concrete ``$player-type`` and ``$player-key``. The two parts are independent ``try``
+    blocks, so a version comes back as one row per pairing of an attribute with a role player, for the
+    caller to de-duplicate. ``player_key_labels`` lists the key attributes of every entity type that
+    can play one of the fact's roles; TypeDB rejects a pattern naming a key no player could own.
     """
-    if len(player_key_labels) == 1:
-        key_types = f"$k isa {player_key_labels[0]};"
-    else:
-        key_types = " or ".join(f"{{ $k isa {label}; }}" for label in player_key_labels) + ";"
-    return (f"match\n  {_filtered_versions_pattern(timeline, filter_pattern)}\n  try {{ $v has $a; }};\n"
-            f"  try {{ $v links ($r: $p); $p isa! $pt, has $k; {key_types} }};\nselect $v, $a, $r, $pt, $k;")
+    filters = [f"{VERSION} isa! {fact_type.typeql_label};", *filter_patterns]
+    stages = [f"match\n  {pattern}\nselect {VERSION};" for pattern in filters]
+    stages.append(f"match\n  try {{ {VERSION} has $attribute; }};\n"
+                  f"  try {{ {VERSION} links ($role: $player); $player isa! $player-type, has $player-key; "
+                  f"{_any_of_types('$player-key', player_key_labels)} }};\n"
+                  f"select {VERSION}, $attribute, $role, $player-type, $player-key;")
+    return "\n".join(stages)
+
+
+def _any_of_types(variable: str, labels: Sequence[str]) -> str:
+    if len(labels) == 1:
+        return f"{variable} isa {labels[0]};"
+    return " or ".join(f"{{ {variable} isa {label}; }}" for label in labels) + ";"
 
 
 def latest_system_time_query(timeline: TimelineKey[Any]) -> str:
-    """One row with ``$m``, the latest ``system-from`` or ``system-to`` on any version of the timeline."""
+    """One row with ``$latest``, the latest ``system-from`` or ``system-to`` on any version of the timeline."""
     return (f"match\n  {timeline_pattern(timeline)}\n"
-            f"  {{ $v has system-from $t; }} or {{ $v has system-to $t; }};\nreduce $m = max($t);")
+            f"  {{ {VERSION} has system-from $time; }} or {{ {VERSION} has system-to $time; }};\n"
+            f"reduce $latest = max($time);")
 
 
 def overlapping_versions_query(timeline: TimelineKey[Any]) -> str:
     """Rows for each current version of the timeline that overlaps another, via ``overlapping-current-facts``."""
-    return (f"match\n  let $v, $other in overlapping-current-facts();\n  {timeline_pattern(timeline)}\n"
-            f"select $v, $other;")
-
-
-def _filtered_versions_pattern(timeline: TimelineKey[Any], filter_pattern: str) -> str:
-    return timeline_pattern(timeline) + (f"\n  {filter_pattern}" if filter_pattern else "")
+    return (f"match\n  let {VERSION}, $other in overlapping-current-facts();\n  {timeline_pattern(timeline)}\n"
+            f"select {VERSION}, $other;")
 
 
 # --------------------------------------------------------------------------- writing timelines

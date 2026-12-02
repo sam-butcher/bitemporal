@@ -363,6 +363,7 @@ bitemporal/
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   splice.py       Replace, Patch, Retract, UNSET; plan_splice: pure planner + in-memory overlay for transactions (v0.2)
   queries.py      every TypeQL query the library sends; literal formatting
+  reading.py      reading versions of any fact type through filter stages, and decoding them
   timeline.py     Timeline, TimelineHandle; reading, writing and checking a timeline inside a transaction
   fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot, Transaction (v0.2)
   results.py      Version, WriteResult

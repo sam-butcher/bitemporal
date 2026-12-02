@@ -1,0 +1,90 @@
+"""Reading versions of any fact type: running the read query and decoding its rows into :class:`Version`s."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from typedb.driver import ConceptRow, Transaction
+
+from . import _driver, queries
+from .fields import FieldInfo
+from .interval import Interval
+from .model import Model
+from .records import Fact, FactT, Ref, stored_value
+from .results import Version
+
+
+class VersionReader:
+    """Reads the versions of the model's fact types, inside a transaction that the caller owns."""
+
+    def __init__(self, tx: Transaction, model: Model):
+        self._tx = tx
+        self._model = model
+
+    def read(self, fact_type: type[FactT], filter_patterns: Sequence[str] = ()) -> list[Version[FactT]]:
+        """The versions of ``fact_type`` that pass every filter (TypeQL patterns on ``$f``), in no
+        particular order."""
+        query = queries.read_versions_query(fact_type, filter_patterns, self._model.key_labels(fact_type))
+        roles_by_label = _roles_by_label(fact_type)
+        values_by_iid: defaultdict[str, _VersionValues] = defaultdict(_VersionValues)
+        for row in _driver.rows(self._tx, query):
+            values = values_by_iid[row.get(queries.VERSION_NAME).get_iid()]
+            self._collect_attribute(row, values)
+            self._collect_player(row, values, roles_by_label)
+        return [_build_version(fact_type, iid, values) for iid, values in values_by_iid.items()]
+
+    @staticmethod
+    def _collect_attribute(row: ConceptRow, values: _VersionValues) -> None:
+        attribute = row.get("attribute")
+        if attribute is not None:
+            label = attribute.get_type().get_label()
+            values.attributes_by_label[label].add(_driver.from_driver_value(attribute.get_value()))
+
+    def _collect_player(self, row: ConceptRow, values: _VersionValues,
+                        roles_by_label: dict[str, FieldInfo]) -> None:
+        """Record the row's role player, if it plays one of the fact's declared roles."""
+        role = row.get("role")
+        fact_field = None if role is None else roles_by_label.get(role.get_label())
+        if fact_field is None:
+            return
+        player_type = self._model.entity_type(row.get("player-type").get_label())
+        key = row.get("player-key")
+        if key.get_type().get_label() != player_type.key_field().label:
+            return  # another entity type's key attribute, owned by this player as a plain attribute
+        values.players_by_field[fact_field.python_name].add(
+            Ref(player_type, _driver.from_driver_value(key.get_value())))
+
+
+@dataclass
+class _VersionValues:
+    """Everything read about one version, gathered from the rows it came back in."""
+    attributes_by_label: defaultdict[str, set[Any]] = field(default_factory=lambda: defaultdict(set))
+    players_by_field: defaultdict[str, set[Ref[Any]]] = field(default_factory=lambda: defaultdict(set))
+
+    def field_value(self, fact_field: FieldInfo) -> Any:
+        if fact_field.is_role:
+            return stored_value(fact_field, sorted(self.players_by_field[fact_field.python_name], key=repr))
+        return stored_value(fact_field, sorted(self.attributes_by_label[fact_field.label]))
+
+    def start(self, label: str) -> datetime:
+        return next(iter(self.attributes_by_label[label]))
+
+    def end(self, label: str) -> datetime | None:
+        return next(iter(self.attributes_by_label[label]), None)
+
+
+def _roles_by_label(fact_type: type[Fact]) -> dict[str, FieldInfo]:
+    """The fact's role fields, keyed by scoped role label (``employment:employer``)."""
+    return {f"{fact_type.typeql_label}:{fact_field.label}": fact_field
+            for fact_field in fact_type.fields().values() if fact_field.is_role}
+
+
+def _build_version(fact_type: type[FactT], iid: str, values: _VersionValues) -> Version[FactT]:
+    content = {name: values.field_value(fact_field) for name, fact_field in fact_type.fields().items()}
+    return Version(fact_type(**content),
+                   Interval(values.start("valid-from"), values.end("valid-to")),
+                   Interval(values.start("system-from"), values.end("system-to")), iid)

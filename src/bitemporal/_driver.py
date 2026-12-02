@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import timezone
 from typing import Any
 
-from typedb.driver import Driver, Transaction, TransactionType, TypeDBDriverException
+from typedb.driver import ConceptRow, Driver, Transaction, TransactionType, TypeDBDriverException
 
 from .errors import ConcurrentWriteError
 
@@ -38,6 +38,11 @@ def transaction(driver: Driver, database: str, transaction_type: TransactionType
     finally:
         if tx.is_open():
             tx.close()
+
+
+def rows(tx: Transaction, query: str) -> list[ConceptRow]:
+    """Run a query that returns concept rows, and list them."""
+    return list(tx.query(query).resolve().as_concept_rows())
 
 
 def commit(tx: Transaction) -> None:
