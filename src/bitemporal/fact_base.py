@@ -21,9 +21,8 @@ from . import _driver, queries
 from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
-from .fields import Cardinality
 from .model import Model
-from .records import Entity, F, Ref, coerce_subjects, to_ref
+from .records import Entity, F, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
 from .results import Version
 from .schema import base_schema, domain_schema, full_schema, function_definitions
 from .timeline import TimelineHandle
@@ -124,14 +123,14 @@ class FactBase:
         """Insert a (non-temporal) entity. Returns a reference to it."""
         self.model.check_entity(type(entity))
         with self._ctx.transaction(TransactionType.WRITE) as tx:
-            tx.query(queries.entity_insert(entity)).resolve()
+            tx.query(queries.insert_entity_query(entity)).resolve()
             _driver.commit(tx)
         return to_ref(entity)
 
     def load(self, ref: Ref[Any]) -> Entity:
         """Fetch an entity's attributes."""
         with self._ctx.transaction(TransactionType.READ) as tx:
-            rows = list(tx.query(queries.entity_load(ref)).resolve().as_concept_rows())
+            rows = list(tx.query(queries.load_entity_query(ref)).resolve().as_concept_rows())
         if not rows:
             raise EntityNotFoundError(f"{ref!r} does not exist")
         cls = self.model.entity_type(rows[0].get("t").get_label())
@@ -143,7 +142,7 @@ class FactBase:
             if f is not None:
                 values[f.python_name].append(_driver.from_driver_value(attr.get_value()))
         fields = cls.fields()
-        return cls(**{n: (vs if fields[n].cardinality is Cardinality.MANY else vs[0]) for n, vs in values.items()})
+        return cls(**{name: stored_value(fields[name], found) for name, found in values.items()})
 
     # ------------------------------------------------------------------ facts
 
@@ -153,7 +152,7 @@ class FactBase:
         refs = coerce_subjects(ft, subjects)
         for ref in refs.values():
             self.model.check_entity(ref.type)
-        return TimelineHandle(self._ctx, ft, refs)  # type: ignore[arg-type]  # ft is the F the caller named
+        return TimelineHandle(self._ctx, TimelineKey(ft, refs))
 
     def get(self, fact_type: type[F] | str, *, valid_at: datetime,
             known_at: datetime | None = None, **subjects: Any) -> Version[F] | None:

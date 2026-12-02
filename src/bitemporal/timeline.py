@@ -1,28 +1,40 @@
-"""Timelines: reading and writing all the versions of one fact.
+"""Timelines: all the versions of one fact.
 
-The functions here work inside a transaction they are given and never commit it, so several writes
-can later share one transaction (design §4.5). :class:`TimelineHandle` is the public handle that opens a
-transaction per call.
+:class:`TimelineTransaction` reads and writes one timeline inside a transaction it is given and never
+commits, so several changes can later share one transaction (design §4.5). :class:`TimelineHandle` is
+the public handle, which opens a transaction per call.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Generic, overload
 
-from typedb.driver import Transaction, TransactionType
+from typedb.driver import ConceptRow, Transaction, TransactionType
 
 from . import _driver, queries
 from ._context import Context
 from .errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, InvalidFactError, OverlapError
-from .fields import Cardinality
+from .fields import Cardinality, FieldInfo
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange, ValidTo
 from .model import Model
-from .records import F, Fact, Ref, coerce_content
+from .records import Content, F, Ref, TimelineKey, coerce_content, stored_value
 from .results import Version, WriteResult
-from .splice import Change, OnGap, Patch, Replace, Retract, StoredVersion, plan_splice, resolve_window
+from .splice import (
+    Change,
+    NewVersion,
+    OnGap,
+    Patch,
+    Replace,
+    Retract,
+    StoredVersion,
+    WritePlan,
+    plan_splice,
+    resolve_window,
+)
 from .values import require_aware
 
 
@@ -87,97 +99,127 @@ class Timeline(Sequence[Version[F]]):
         return rows
 
 
-
 # --------------------------------------------------------------------------- inside a transaction
 
-def read_versions(tx: Transaction, model: Model, fact_type: type[F], subjects: Mapping[str, Ref[Any]],
-                  filters: str = "") -> list[Version[F]]:
-    """The timeline's versions that pass ``filters`` (a TypeQL pattern on ``$v``), in no particular order."""
-    rows = tx.query(queries.version_rows(fact_type, subjects, model.key_labels(fact_type), filters)).resolve()
+@dataclass
+class _VersionValues:
+    """Everything read about one version, gathered from the rows it came back in."""
+    attributes: defaultdict[str, set[Any]] = field(default_factory=lambda: defaultdict(set))  # by TypeQL label
+    players: defaultdict[str, set[Ref[Any]]] = field(default_factory=lambda: defaultdict(set))  # by field
 
-    roles = {f"{fact_type.__label__}:{f.label}": f for f in fact_type.fields().values() if f.is_role}
-    attrs: dict[str, dict[str, set[Any]]] = defaultdict(lambda: defaultdict(set))
-    players: dict[str, dict[str, set[Ref[Any]]]] = defaultdict(lambda: defaultdict(set))
-    for row in rows.as_concept_rows():  # one per (attribute, role player) pairing: collect into sets
-        iid = row.get("v").get_iid()
-        attr = row.get("a")
-        if attr is not None:
-            attrs[iid][attr.get_type().get_label()].add(_driver.from_driver_value(attr.get_value()))
+    def field_value(self, f: FieldInfo) -> Any:
+        if f.is_role:
+            return stored_value(f, sorted(self.players[f.python_name], key=repr))
+        return stored_value(f, sorted(self.attributes[f.label]))
+
+    def start(self, label: str) -> datetime:
+        return next(iter(self.attributes[label]))
+
+    def end(self, label: str) -> datetime | None:
+        return next(iter(self.attributes[label]), None)
+
+
+class TimelineTransaction:
+    """One timeline, read and written inside a transaction that the caller commits."""
+
+    def __init__(self, tx: Transaction, model: Model, timeline: TimelineKey):
+        self._tx = tx
+        self._model = model
+        self._timeline = timeline
+        self._fact_type = timeline.fact_type
+        self._roles_by_label = {f"{self._fact_type.__label__}:{f.label}": f
+                                for f in self._fact_type.fields().values() if f.is_role}
+
+    # ------------------------------------------------------------------ reading
+
+    def read_versions(self, filter_pattern: str = "") -> list[Version[Any]]:
+        """The versions that pass ``filter_pattern`` (a TypeQL pattern on ``$v``), in no particular order."""
+        query = queries.read_versions_query(self._timeline, self._model.key_labels(self._fact_type), filter_pattern)
+        values_by_iid: defaultdict[str, _VersionValues] = defaultdict(_VersionValues)
+        for row in self._rows(query):
+            values = values_by_iid[row.get("v").get_iid()]
+            attribute = row.get("a")
+            if attribute is not None:
+                values.attributes[attribute.get_type().get_label()].add(
+                    _driver.from_driver_value(attribute.get_value()))
+            player = self._declared_player(row)
+            if player is not None:
+                field_name, ref = player
+                values.players[field_name].add(ref)
+        return [self._version(iid, values) for iid, values in values_by_iid.items()]
+
+    def _declared_player(self, row: ConceptRow) -> tuple[str, Ref[Any]] | None:
+        """The row's role player as (field name, reference), if it plays one of the fact's declared roles."""
         role = row.get("r")
-        f = roles.get(role.get_label()) if role is not None else None
+        f = None if role is None else self._roles_by_label.get(role.get_label())
         if f is None:
-            continue  # no player on this row, or e.g. the inherited `subject` role
-        cls = model.entity_type(row.get("pt").get_label())
+            return None
+        player_type = self._model.entity_type(row.get("pt").get_label())
         key = row.get("k")
-        if key.get_type().get_label() == cls.key_field().label:
-            players[iid][f.python_name].add(Ref(cls, _driver.from_driver_value(key.get_value())))
+        if key.get_type().get_label() != player_type.key_field().label:
+            return None  # another entity type's key attribute, owned by this player as a plain attribute
+        return f.python_name, Ref(player_type, _driver.from_driver_value(key.get_value()))
 
-    versions = []
-    for iid, by_label in attrs.items():
-        values: dict[str, Any] = {}
-        for name, f in fact_type.fields().items():
-            found = sorted(players[iid][name], key=repr) if f.is_role else sorted(by_label.get(f.label, set()))
-            values[name] = found if f.cardinality is Cardinality.MANY else (found[0] if found else None)
-        versions.append(Version(fact_type(**values), Interval(_one(by_label, "valid-from"), _one(by_label, "valid-to")),
-                                Interval(_one(by_label, "system-from"), _one(by_label, "system-to")), iid))
-    return versions
+    def _version(self, iid: str, values: _VersionValues) -> Version[Any]:
+        content = {name: values.field_value(f) for name, f in self._fact_type.fields().items()}
+        return Version(self._fact_type(**content),
+                       Interval(values.start("valid-from"), values.end("valid-to")),
+                       Interval(values.start("system-from"), values.end("system-to")), iid)
 
+    def latest_system_time(self) -> datetime | None:
+        """The latest system time recorded on the timeline, or None if it has no versions."""
+        for row in self._rows(queries.latest_system_time_query(self._timeline)):
+            latest = row.get("m")
+            if latest is not None:
+                return _driver.from_driver_value(latest.try_get_value())
+        return None
 
-def _one(values: Mapping[str, set[Any]], label: str) -> Any:
-    """The single value of a timestamp attribute, or None if the version doesn't have it."""
-    found = values.get(label)
-    return next(iter(found)) if found else None
+    # ------------------------------------------------------------------ writing
 
+    def apply_change(self, change: Change, valid_from: datetime | None, valid_to: ValidTo,
+                     now: datetime) -> WriteResult:
+        """Write one change at system time ``now`` (design §4.2), without committing."""
+        self._check_clock(now)
+        current = [StoredVersion(v.iid, v.fact.content(), v.valid)
+                   for v in self.read_versions(queries.current_pattern())]
+        window = resolve_window(current, valid_from, valid_to)
+        plan = WritePlan() if window is None else plan_splice(current, change, window)
+        if plan.is_empty:
+            return WriteResult(now, 0, 0)
+        self._validate_new_versions(plan.inserts)
+        self._write(plan, now)
+        self._check_no_overlaps()
+        return WriteResult(now, len(plan.closes), len(plan.inserts))
 
-def latest_system_time(tx: Transaction, fact_type: type[Fact], subjects: Mapping[str, Ref[Any]]) -> datetime | None:
-    """The latest system time recorded on the timeline, or None if it has no versions."""
-    for row in tx.query(queries.latest_system_time(fact_type, subjects)).resolve().as_concept_rows():
-        m = row.get("m")
-        if m is not None:
-            return _driver.from_driver_value(m.try_get_value())
-    return None
+    def _check_clock(self, now: datetime) -> None:
+        latest = self.latest_system_time()
+        if latest is not None and now <= latest:
+            raise ClockSkewError(f"system time {now.isoformat()} is not after this timeline's latest system time "
+                                 f"{latest.isoformat()}")
 
+    def _validate_new_versions(self, new_versions: Sequence[NewVersion]) -> None:
+        for version in new_versions:
+            fact = self._fact_type(**self._timeline.subjects, **version.content)
+            for ref in fact.referenced_entities():
+                self._model.check_entity(ref.type)
 
-def apply_change(tx: Transaction, model: Model, fact_type: type[Fact], subjects: Mapping[str, Ref[Any]],
-                 change: Change, valid_from: datetime | None, valid_to: ValidTo, now: datetime) -> WriteResult:
-    """Resolve the window, plan the change and write it at system time ``now``, then check the
-    timeline. Doesn't commit."""
-    latest = latest_system_time(tx, fact_type, subjects)
-    if latest is not None and now <= latest:
-        raise ClockSkewError(f"system time {now.isoformat()} is not after this timeline's latest system time "
-                             f"{latest.isoformat()}")
-    current = read_versions(tx, model, fact_type, subjects, queries.current())
-    stored = [StoredVersion(v.iid, v.fact.content(), v.valid) for v in current]
-    window = resolve_window(stored, valid_from, valid_to)
-    if window is None:
-        return WriteResult(now, 0, 0)
-    plan = plan_splice(stored, change, window)
-    if plan.is_empty:
-        return WriteResult(now, 0, 0)
+    def _write(self, plan: WritePlan, now: datetime) -> None:
+        query, refs = queries.splice_query(self._timeline, plan.closes, plan.inserts, now)
+        if not self._rows(query):
+            self._raise_missing_entity(refs)
 
-    inserts = []
-    for new in plan.inserts:
-        fact = fact_type(**subjects, **new.content)  # validates the merged content
-        for value in fact.content().values():
-            for item in value if isinstance(value, tuple) else (value,):
-                if isinstance(item, Ref):
-                    model.check_entity(item.type)
-        inserts.append((new.content, new.valid.start, new.valid.end))
+    def _raise_missing_entity(self, refs: Sequence[Ref[Any]]) -> None:
+        for ref in refs:
+            if not self._rows(queries.entity_exists_query(ref)):
+                raise EntityNotFoundError(f"{ref!r} does not exist")
+        raise ConcurrentWriteError("a version being superseded changed during the write; re-run it")
 
-    query, refs = queries.splice_query(fact_type, subjects, plan.closes, inserts, now)
-    if not list(tx.query(query).resolve().as_concept_rows()):
-        _raise_missing(tx, refs)
-    if list(tx.query(queries.timeline_overlaps(fact_type, subjects)).resolve().as_concept_rows()):
-        raise OverlapError(f"the write would leave overlapping current versions of {fact_type.__name__} "
-                           f"{dict(subjects)}")
-    return WriteResult(now, len(plan.closes), len(plan.inserts))
+    def _check_no_overlaps(self) -> None:
+        if self._rows(queries.overlapping_versions_query(self._timeline)):
+            raise OverlapError(f"the write would leave overlapping current versions of {self._timeline!r}")
 
-
-def _raise_missing(tx: Transaction, refs: list[Ref[Any]]) -> None:
-    for ref in refs:
-        if not list(tx.query(queries.entity_exists(ref)).resolve().as_concept_rows()):
-            raise EntityNotFoundError(f"{ref!r} does not exist")
-    raise ConcurrentWriteError("a version being superseded changed during the write; re-run it")
+    def _rows(self, query: str) -> list[ConceptRow]:
+        return list(self._tx.query(query).resolve().as_concept_rows())
 
 
 # --------------------------------------------------------------------------- the public handle
@@ -185,14 +227,20 @@ def _raise_missing(tx: Transaction, refs: list[Ref[Any]]) -> None:
 class TimelineHandle(Generic[F]):
     """All the versions of one fact that share the same subjects."""
 
-    def __init__(self, context: Context, fact_type: type[F], subjects: Mapping[str, Ref[Any]]):
+    def __init__(self, context: Context, timeline: TimelineKey):
         self._ctx = context
-        self.fact_type = fact_type
-        self.subjects = dict(subjects)
+        self._timeline = timeline
+
+    @property
+    def fact_type(self) -> type[F]:
+        return self._timeline.fact_type  # type: ignore[return-value]
+
+    @property
+    def subjects(self) -> dict[str, Ref[Any]]:
+        return dict(self._timeline.subjects)
 
     def __repr__(self) -> str:
-        args = ", ".join(f"{k}={v!r}" for k, v in self.subjects.items())
-        return f"TimelineHandle({self.fact_type.__name__}, {args})"
+        return f"TimelineHandle({self._timeline!r})"
 
     # ------------------------------------------------------------------ writes
 
@@ -215,12 +263,14 @@ class TimelineHandle(Generic[F]):
         """
         if not delta:
             raise InvalidFactError("patch needs at least one field to change")
-        fields = self.fact_type.content_fields()
-        cleared = {n for n, v in delta.items() if v is UNSET or v is None}
-        delta = {n: ((() if n in fields and fields[n].cardinality is Cardinality.MANY else None) if n in cleared else v)
-                 for n, v in delta.items()}
-        values = coerce_content(self.fact_type, delta, partial=True)
+        values = coerce_content(self.fact_type, self._resolve_clears(delta), partial=True)
         return self._write(Patch(values, on_gap), valid_from, valid_to)
+
+    def _resolve_clears(self, delta: Content) -> dict[str, Any]:
+        """Replace ``UNSET`` and ``None`` with the field's empty value: None, or an empty list."""
+        fields = self.fact_type.content_fields()
+        return {name: _empty_value(fields[name]) if name in fields and (value is UNSET or value is None) else value
+                for name, value in delta.items()}
 
     def end(self, at: datetime) -> WriteResult:
         """End the fact at ``at``: retract it over ``[at, ∞)``. ``at`` is the first instant it no longer holds."""
@@ -239,28 +289,29 @@ class TimelineHandle(Generic[F]):
     def _write(self, change: Change, valid_from: datetime | None,
                valid_to: datetime | UntilNextChange | None) -> WriteResult:
         start = None if valid_from is None else self._ctx.instant(valid_from, "valid_from")
-        end: ValidTo
-        if valid_to is None or isinstance(valid_to, UntilNextChange):
-            end = valid_to
-        else:
-            end = self._ctx.instant(valid_to, "valid_to")
+        end = self._valid_to_instant(valid_to)
         now = self._ctx.now()
         with self._ctx.transaction(TransactionType.WRITE) as tx:
-            result = apply_change(tx, self._ctx.model, self.fact_type, self.subjects, change, start, end, now)
+            result = TimelineTransaction(tx, self._ctx.model, self._timeline).apply_change(change, start, end, now)
             if result.superseded or result.asserted:
                 _driver.commit(tx)
         return result
+
+    def _valid_to_instant(self, valid_to: datetime | UntilNextChange | None) -> ValidTo:
+        if valid_to is None or isinstance(valid_to, UntilNextChange):
+            return valid_to
+        return self._ctx.instant(valid_to, "valid_to")
 
     # ------------------------------------------------------------------ reads
 
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[F] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
-        vt = self._ctx.instant(valid_at, "valid_at")
+        valid_instant = self._ctx.instant(valid_at, "valid_at")
         if known_at is None:
-            pred = queries.holds_at(vt)
+            holds = queries.holds_at_pattern(valid_instant)
         else:
-            pred = queries.holds_as_of(vt, self._ctx.instant(known_at, "known_at"))
-        versions = self._read(pred)
+            holds = queries.holds_as_of_pattern(valid_instant, self._ctx.instant(known_at, "known_at"))
+        versions = self._read(holds)
         if len(versions) > 1:
             raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
         return versions[0] if versions else None
@@ -268,15 +319,19 @@ class TimelineHandle(Generic[F]):
     def history(self, *, known_at: datetime | None = None) -> Timeline[F]:
         """The valid-time timeline as believed now (or at ``known_at``), in valid-time order."""
         if known_at is None:
-            pred = queries.current()
+            believed = queries.current_pattern()
         else:
-            pred = queries.believed_at(self._ctx.instant(known_at, "known_at"))
-        return Timeline(self._read(pred))
+            believed = queries.believed_at_pattern(self._ctx.instant(known_at, "known_at"))
+        return Timeline(self._read(believed))
 
     def audit(self) -> list[Version[F]]:
         """Every version ever recorded, superseded ones included, in order of system time then valid time."""
         return sorted(self._read(), key=lambda v: (v.system.start, v.valid.start))
 
-    def _read(self, filters: str = "") -> list[Version[F]]:
+    def _read(self, filter_pattern: str = "") -> list[Version[F]]:
         with self._ctx.transaction(TransactionType.READ) as tx:
-            return read_versions(tx, self._ctx.model, self.fact_type, self.subjects, filters)
+            return TimelineTransaction(tx, self._ctx.model, self._timeline).read_versions(filter_pattern)
+
+
+def _empty_value(f: FieldInfo) -> Any:
+    return () if f.cardinality is Cardinality.MANY else None

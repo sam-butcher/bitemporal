@@ -16,7 +16,7 @@ inserting it again.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Generic, TypeVar
 
@@ -110,6 +110,13 @@ def _coerce_field(field: FieldInfo, value: Any, owner: str) -> Any:
         if coerced not in out:  # TypeDB ownership has set semantics
             out.append(coerced)
     return tuple(out)
+
+
+def stored_value(field: FieldInfo, values: Sequence[Any]) -> Any:
+    """A field's value from the values stored for it: the list itself, its one value, or None."""
+    if field.cardinality is Cardinality.MANY:
+        return values
+    return values[0] if values else None
 
 
 # --------------------------------------------------------------------------- shared base
@@ -275,11 +282,38 @@ class Fact(_Record):
     def content_fields(cls) -> dict[str, FieldInfo]:
         return {n: f for n, f in cls.fields().items() if f.kind is not FieldKind.SUBJECT}
 
+    def referenced_entities(self) -> list[Ref[Any]]:
+        """Every entity the fact refers to, in field order."""
+        refs = []
+        for name, f in type(self).fields().items():
+            if f.is_role:
+                value = getattr(self, name)
+                refs += list(value) if f.cardinality is Cardinality.MANY else ([value] if value is not None else [])
+        return refs
+
     def subjects(self) -> dict[str, Ref[Any]]:
         return {n: getattr(self, n) for n in type(self).subject_fields()}
 
     def content(self) -> dict[str, Any]:
         return {n: getattr(self, n) for n in type(self).content_fields()}
+
+
+Subjects = Mapping[str, Ref[Any]]
+"""A timeline's identifying role players, by subject field name."""
+
+Content = Mapping[str, Any]
+"""A fact's non-identifying field values, by field name."""
+
+
+@dataclass(frozen=True)
+class TimelineKey:
+    """What identifies one timeline: a fact type and its subject role players."""
+    fact_type: type[Fact]
+    subjects: Subjects
+
+    def __repr__(self) -> str:
+        subjects = ", ".join(f"{name}={ref!r}" for name, ref in self.subjects.items())
+        return f"{self.fact_type.__name__}({subjects})"
 
 
 def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[str, Ref[Any]]:
@@ -295,7 +329,7 @@ def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[
     return {n: _coerce_field(f, subjects[n], fact_type.__name__) for n, f in expected.items()}
 
 
-def coerce_content(fact_type: type[Fact], content: Mapping[str, Any], *, partial: bool) -> dict[str, Any]:
+def coerce_content(fact_type: type[Fact], content: Content, *, partial: bool) -> dict[str, Any]:
     """Validate content fields. With ``partial``, only the given fields (a patch)."""
     fields = fact_type.content_fields()
     unknown = set(content) - set(fields)

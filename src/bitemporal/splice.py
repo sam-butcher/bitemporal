@@ -13,20 +13,21 @@ the belief actually changes.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
 from .errors import GapError, InvalidFactError
 from .interval import Interval, UntilNextChange, ValidTo
+from .records import Content
 
 
 @dataclass(frozen=True)
 class StoredVersion:
     """A current version of a timeline, as read from the database."""
     iid: str
-    content: Mapping[str, Any]
+    content: Content
     valid: Interval
 
 
@@ -37,7 +38,7 @@ OnGap = Literal["error", "skip"]
 @dataclass(frozen=True)
 class Replace:
     """The content over the window becomes ``content``."""
-    content: Mapping[str, Any]
+    content: Content
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,7 @@ class Patch:
     ``on_gap="error"`` (the default) rejects the write; ``on_gap="skip"`` patches the covered parts
     and leaves the gaps empty.
     """
-    delta: Mapping[str, Any]
+    delta: Content
     on_gap: OnGap = "error"
 
     def __post_init__(self) -> None:
@@ -64,13 +65,13 @@ class Retract:
 Change = Replace | Patch | Retract
 
 
-def apply_delta(content: Mapping[str, Any], delta: Mapping[str, Any]) -> dict[str, Any]:
+def apply_delta(content: Content, delta: Content) -> dict[str, Any]:
     return {**content, **delta}
 
 
 @dataclass(frozen=True)
 class NewVersion:
-    content: Mapping[str, Any]
+    content: Content
     valid: Interval
 
 
@@ -155,7 +156,7 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
     return WritePlan(tuple(closes), tuple(inserts))
 
 
-def _content_after(change: Change, content: Mapping[str, Any]) -> Mapping[str, Any] | None:
+def _content_after(change: Change, content: Content) -> Content | None:
     """What a version's content becomes under the change, or None if the change removes it."""
     if isinstance(change, Patch):
         return apply_delta(content, change.delta)

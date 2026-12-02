@@ -6,14 +6,16 @@ import pytest
 from bitemporal import Entity, Fact, Field, Interval, InvalidFactError, Key, Model, Role, Subject
 from bitemporal._driver import error_codes
 from bitemporal.queries import (
-    latest_system_time,
+    latest_system_time_query,
     literal,
+    overlapping_versions_query,
+    read_versions_query,
     splice_query,
-    timeline_match,
-    timeline_overlaps,
-    version_rows,
+    timeline_pattern,
 )
+from bitemporal.records import TimelineKey
 from bitemporal.schema import domain_schema, full_schema
+from bitemporal.splice import NewVersion
 
 
 class Person(Entity):
@@ -122,8 +124,8 @@ def test_literals_reject_unrepresentable_values():
         literal(datetime(2026, 1, 1), datetime)
 
 
-def test_timeline_match():
-    assert timeline_match(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")}) == (
+def test_timeline_pattern():
+    assert timeline_pattern(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")})) == (
         '$v isa! membership, links (member: $s0, club: $s1);\n'
         '  $s0 isa person, has person-id "P-1";\n'
         '  $s1 isa club, has club-id "C";')
@@ -133,9 +135,9 @@ def test_splice_query_closes_by_iid_and_reuses_entity_variables():
     t = lambda m, d: datetime(2026, m, d, tzinfo=timezone.utc)
     alex, acme = Person.ref("P-1"), Company.ref("Acme")
     query, refs = splice_query(
-        Employment, {"employee": alex}, ["0x1f00"],
-        [({"employer": acme, "daily_rate": 100.0}, t(1, 1), t(2, 15)),
-         ({"employer": acme, "daily_rate": 211.0}, t(2, 15), None)],
+        TimelineKey(Employment, {"employee": alex}), ["0x1f00"],
+        [NewVersion({"employer": acme, "daily_rate": 100.0}, Interval(t(1, 1), t(2, 15))),
+         NewVersion({"employer": acme, "daily_rate": 211.0}, Interval(t(2, 15)))],
         t(3, 15))
     assert refs == [alex, acme]  # in field order
     assert query == (
@@ -169,15 +171,15 @@ def test_interval():
 
 def test_one_query_reads_attributes_and_players_fetching_only_player_keys():
     subjects = {"member": Person.ref("P-1"), "club": Club.ref("C")}
-    query = version_rows(Membership, subjects, ["club-id", "person-id"])
+    query = read_versions_query(TimelineKey(Membership, subjects), ["club-id", "person-id"])
     assert "  try { $v has $a; };\n" in query
     assert "  try { $v links ($r: $p); $p isa! $pt, has $k; { $k isa club-id; } or { $k isa person-id; }; };" in query
-    assert "try { $v links ($r: $p); $p isa! $pt, has $k; $k isa club-id; };" in version_rows(
-        Membership, subjects, ["club-id"])
+    assert "try { $v links ($r: $p); $p isa! $pt, has $k; $k isa club-id; };" in read_versions_query(
+        TimelineKey(Membership, subjects), ["club-id"])
 
 
 def test_overlap_check_calls_the_schema_function():
-    query = timeline_overlaps(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")})
+    query = overlapping_versions_query(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")}))
     assert query.startswith("match\n  let $v, $other in overlapping-current-facts();\n  $v isa! membership")
 
 
@@ -203,11 +205,11 @@ def test_field_name_overrides_the_typeql_label():
     assert "relates contractor as subject @card(1..1)" in schema and "relates customer @card(1..1)" in schema
     assert "plays contract:contractor" in schema and "plays contract:customer" in schema
     assert "daily-rate" not in schema and "worker-id" not in schema
-    assert timeline_match(Contract, {"worker": Worker.ref("W-1")}) == (
+    assert timeline_pattern(TimelineKey(Contract, {"worker": Worker.ref("W-1")})) == (
         '$v isa! contract, links (contractor: $s0);\n'
         '  $s0 isa worker, has staff-number "W-1";')
 
 
 def test_clock_guard_reads_both_system_timestamps_in_one_query():
-    query = latest_system_time(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")})
+    query = latest_system_time_query(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")}))
     assert query.endswith("{ $v has system-from $t; } or { $v has system-to $t; };\nreduce $m = max($t);")

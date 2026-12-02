@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
 from .fields import Cardinality
-from .records import Entity, Fact, Ref
+from .records import Entity, Ref, TimelineKey
+from .splice import NewVersion
 
 # --------------------------------------------------------------------------- values and entities
 
@@ -49,28 +50,28 @@ def literal(value: Any, value_type: type | None = None) -> str:
     raise TypeError(f"no TypeQL literal for {value!r}")
 
 
-def entity_match(var: str, ref: Ref[Any]) -> str:
+def entity_pattern(variable: str, ref: Ref[Any]) -> str:
     key = ref.type.key_field()
-    return f"{var} isa {ref.type.__label__}, has {key.label} {literal(ref.key, key.value_type)};"
+    return f"{variable} isa {ref.type.__label__}, has {key.label} {literal(ref.key, key.value_type)};"
 
 
-def entity_insert(entity: Entity) -> str:
-    owns = [f"has {f.label} {literal(v, f.value_type)}"
-            for f in type(entity).fields().values()
-            for v in _items(getattr(entity, f.python_name), f.cardinality)]
-    return f"insert $e isa {type(entity).__label__}" + "".join(f", {o}" for o in owns) + ";"
+def insert_entity_query(entity: Entity) -> str:
+    ownerships = [f"has {f.label} {literal(value, f.value_type)}"
+                  for f in type(entity).fields().values()
+                  for value in _values_of(getattr(entity, f.python_name), f.cardinality)]
+    return f"insert $e isa {type(entity).__label__}" + "".join(f", {o}" for o in ownerships) + ";"
 
 
-def entity_exists(ref: Ref[Any]) -> str:
-    return f"match {entity_match('$e', ref)}"
+def entity_exists_query(ref: Ref[Any]) -> str:
+    return f"match {entity_pattern('$e', ref)}"
 
 
-def entity_load(ref: Ref[Any]) -> str:
+def load_entity_query(ref: Ref[Any]) -> str:
     """Rows of ``$t`` (the entity's concrete type) and ``$a`` (each attribute it owns)."""
-    return f"match\n  {entity_match('$e', ref)}\n  $e isa! $t, has $a;\nselect $t, $a;"
+    return f"match\n  {entity_pattern('$e', ref)}\n  $e isa! $t, has $a;\nselect $t, $a;"
 
 
-def _items(value: Any, cardinality: Cardinality) -> Sequence[Any]:
+def _values_of(value: Any, cardinality: Cardinality) -> Sequence[Any]:
     if cardinality is Cardinality.MANY:
         return value
     return [] if value is None else [value]
@@ -78,118 +79,117 @@ def _items(value: Any, cardinality: Cardinality) -> Sequence[Any]:
 
 # --------------------------------------------------------------------------- reading timelines
 
-def timeline_match(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]], var: str = "$v") -> str:
-    """Pattern binding ``var`` to every version (current or not) of one timeline."""
-    fields = fact_type.subject_fields()
-    links = ", ".join(f"{fields[n].label}: $s{i}" for i, n in enumerate(fields))
-    lines = [f"{var} isa! {fact_type.__label__}, links ({links});"]
-    lines += [entity_match(f"$s{i}", subjects[n]) for i, n in enumerate(fields)]
+def timeline_pattern(timeline: TimelineKey, variable: str = "$v") -> str:
+    """Binds ``variable`` to every version (current or not) of the timeline."""
+    fields = timeline.fact_type.subject_fields()
+    links = ", ".join(f"{fields[name].label}: $s{i}" for i, name in enumerate(fields))
+    lines = [f"{variable} isa! {timeline.fact_type.__label__}, links ({links});"]
+    lines += [entity_pattern(f"$s{i}", timeline.subjects[name]) for i, name in enumerate(fields)]
     return "\n  ".join(lines)
 
 
-def current(var: str = "$v") -> str:
-    """Filter: the version is still believed (it has no system end)."""
-    return f"not {{ {var} has system-to $cur-st; }};"
+def current_pattern(variable: str = "$v") -> str:
+    """The version is still believed: it has no system end."""
+    return f"not {{ {variable} has system-to $cur-st; }};"
 
 
-def believed_at(known_at: datetime, var: str = "$v") -> str:
-    """Filter: the version was believed at system time ``known_at``."""
-    tt = literal(known_at)
-    return f"{var} has system-from $bel-sf; $bel-sf <= {tt}; not {{ {var} has system-to $bel-st; $bel-st <= {tt}; }};"
+def believed_at_pattern(known_at: datetime, variable: str = "$v") -> str:
+    """The version was believed at system time ``known_at``."""
+    known = literal(known_at)
+    return (f"{variable} has system-from $bel-sf; $bel-sf <= {known}; "
+            f"not {{ {variable} has system-to $bel-st; $bel-st <= {known}; }};")
 
 
-def holds_at(valid_at: datetime, var: str = "$v") -> str:
-    """Filter: the version holds at ``valid_at`` under current belief."""
-    return f"true == holds-at({var}, {literal(valid_at)});"
+def holds_at_pattern(valid_at: datetime, variable: str = "$v") -> str:
+    """The version holds at ``valid_at`` under current belief."""
+    return f"true == holds-at({variable}, {literal(valid_at)});"
 
 
-def holds_as_of(valid_at: datetime, known_at: datetime, var: str = "$v") -> str:
-    """Filter: the version held at ``valid_at``, as believed at ``known_at``."""
-    return f"true == holds-as-of({var}, {literal(valid_at)}, {literal(known_at)});"
+def holds_as_of_pattern(valid_at: datetime, known_at: datetime, variable: str = "$v") -> str:
+    """The version held at ``valid_at``, as believed at ``known_at``."""
+    return f"true == holds-as-of({variable}, {literal(valid_at)}, {literal(known_at)});"
 
 
-def version_rows(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]], key_labels: Sequence[str],
-                 filters: str = "") -> str:
-    """One query for everything a read needs about each version ``$v``: its attributes ``$a`` (timestamps
-    included), and for each role player its role ``$r``, concrete type ``$pt`` and key ``$k``.
+def read_versions_query(timeline: TimelineKey, player_key_labels: Sequence[str], filter_pattern: str = "") -> str:
+    """Everything a read needs about each version ``$v``: its attributes ``$a`` (timestamps included),
+    and for each role player its role ``$r``, concrete type ``$pt`` and key ``$k``.
 
-    The two parts are independent ``try`` blocks, so a version comes back as one row per pairing of
-    an attribute with a role player; the caller de-duplicates. Only key attributes of players are
-    fetched; ``key_labels`` lists the keys of every entity type that can play one of the fact's roles.
+    The two parts are independent ``try`` blocks, so a version comes back as one row per pairing of an
+    attribute with a role player, for the caller to de-duplicate. Only the players' key attributes are
+    fetched: ``player_key_labels`` lists the keys of every entity type that can play one of the roles.
     """
-    if len(key_labels) == 1:
-        keys = f"$k isa {key_labels[0]};"
+    if len(player_key_labels) == 1:
+        key_types = f"$k isa {player_key_labels[0]};"
     else:
-        keys = " or ".join(f"{{ $k isa {label}; }}" for label in key_labels) + ";"
-    return (f"match\n  {_versions(fact_type, subjects, filters)}\n  try {{ $v has $a; }};\n"
-            f"  try {{ $v links ($r: $p); $p isa! $pt, has $k; {keys} }};\nselect $v, $a, $r, $pt, $k;")
+        key_types = " or ".join(f"{{ $k isa {label}; }}" for label in player_key_labels) + ";"
+    return (f"match\n  {_filtered_versions_pattern(timeline, filter_pattern)}\n  try {{ $v has $a; }};\n"
+            f"  try {{ $v links ($r: $p); $p isa! $pt, has $k; {key_types} }};\nselect $v, $a, $r, $pt, $k;")
 
 
-def latest_system_time(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]]) -> str:
+def latest_system_time_query(timeline: TimelineKey) -> str:
     """One row with ``$m``, the latest ``system-from`` or ``system-to`` on any version of the timeline."""
-    return (f"match\n  {timeline_match(fact_type, subjects)}\n"
+    return (f"match\n  {timeline_pattern(timeline)}\n"
             f"  {{ $v has system-from $t; }} or {{ $v has system-to $t; }};\nreduce $m = max($t);")
 
 
-def timeline_overlaps(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]]) -> str:
+def overlapping_versions_query(timeline: TimelineKey) -> str:
     """Rows for each current version of the timeline that overlaps another, via ``overlapping-current-facts``."""
-    return (f"match\n  let $v, $other in overlapping-current-facts();\n  {timeline_match(fact_type, subjects)}\n"
+    return (f"match\n  let $v, $other in overlapping-current-facts();\n  {timeline_pattern(timeline)}\n"
             f"select $v, $other;")
 
 
-def _versions(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]], filters: str) -> str:
-    return timeline_match(fact_type, subjects) + (f"\n  {filters}" if filters else "")
+def _filtered_versions_pattern(timeline: TimelineKey, filter_pattern: str) -> str:
+    return timeline_pattern(timeline) + (f"\n  {filter_pattern}" if filter_pattern else "")
 
 
 # --------------------------------------------------------------------------- writing timelines
 
-class _Vars:
-    """Allocates one match variable per distinct entity reference."""
+class _EntityVariables:
+    """One match variable per distinct entity reference, in order of first use."""
 
     def __init__(self) -> None:
-        self.refs: dict[Ref[Any], str] = {}
+        self.by_ref: dict[Ref[Any], str] = {}
 
-    def of(self, ref: Ref[Any]) -> str:
-        if ref not in self.refs:
-            self.refs[ref] = f"$e{len(self.refs)}"
-        return self.refs[ref]
+    def variable_for(self, ref: Ref[Any]) -> str:
+        if ref not in self.by_ref:
+            self.by_ref[ref] = f"$e{len(self.by_ref)}"
+        return self.by_ref[ref]
 
 
-def version_insert(var: str, fact_type: type[Fact], values: Mapping[str, Any], refs: _Vars,
-                   valid_from: datetime, valid_to: datetime | None, system_from: datetime) -> str:
-    links, owns = [], []
-    for name, f in fact_type.fields().items():
-        for item in _items(values.get(name), f.cardinality):
+def _new_version_statement(variable: str, timeline: TimelineKey, version: NewVersion,
+                           entities: _EntityVariables, system_from: datetime) -> str:
+    values = {**version.content, **timeline.subjects}
+    links, ownerships = [], []
+    for name, f in timeline.fact_type.fields().items():
+        for value in _values_of(values.get(name), f.cardinality):
             if f.is_role:
-                links.append(f"{f.label}: {refs.of(item)}")
+                links.append(f"{f.label}: {entities.variable_for(value)}")
             else:
-                owns.append(f"has {f.label} {literal(item, f.value_type)}")
-    owns.append(f"has valid-from {literal(valid_from)}")
-    if valid_to is not None:
-        owns.append(f"has valid-to {literal(valid_to)}")
-    owns.append(f"has system-from {literal(system_from)}")
-    return f"{var} isa {fact_type.__label__}, links ({', '.join(links)}),\n    " + ",\n    ".join(owns) + ";"
+                ownerships.append(f"has {f.label} {literal(value, f.value_type)}")
+    ownerships.append(f"has valid-from {literal(version.valid.start)}")
+    if version.valid.end is not None:
+        ownerships.append(f"has valid-to {literal(version.valid.end)}")
+    ownerships.append(f"has system-from {literal(system_from)}")
+    head = f"{variable} isa {timeline.fact_type.__label__}, links ({', '.join(links)})"
+    return head + ",\n    " + ",\n    ".join(ownerships) + ";"
 
 
-def splice_query(fact_type: type[Fact], subjects: Mapping[str, Ref[Any]], closes: Sequence[str],
-                 inserts: Sequence[tuple[Mapping[str, Any], datetime, datetime | None]],
+def splice_query(timeline: TimelineKey, close_iids: Sequence[str], new_versions: Sequence[NewVersion],
                  system_time: datetime) -> tuple[str, list[Ref[Any]]]:
     """One pipeline: match the players and superseded versions, close them, insert the new versions.
 
     Returns the query and the entity references it matches, so a caller that gets no rows back can
     tell which entity is missing.
     """
-    refs = _Vars()
-    inserted = [
-        version_insert(f"$n{i}", fact_type, {**content, **subjects}, refs, vf, vt, system_time)
-        for i, (content, vf, vt) in enumerate(inserts)
-    ]
-    match = [entity_match(var, ref) for ref, var in refs.refs.items()]
-    match += [f"$c{i} isa {fact_type.__label__}, iid {iid};" for i, iid in enumerate(closes)]
-    parts = ["match\n  " + "\n  ".join(match)] if match else []
-    if closes:
-        parts.append("update\n  " + "\n  ".join(
-            f"$c{i} has system-to {literal(system_time)};" for i in range(len(closes))))
-    if inserted:
-        parts.append("insert\n  " + "\n  ".join(inserted))
-    return "\n".join(parts), list(refs.refs)
+    entities = _EntityVariables()
+    inserts = [_new_version_statement(f"$n{i}", timeline, version, entities, system_time)
+               for i, version in enumerate(new_versions)]
+    matches = [entity_pattern(variable, ref) for ref, variable in entities.by_ref.items()]
+    matches += [f"$c{i} isa {timeline.fact_type.__label__}, iid {iid};" for i, iid in enumerate(close_iids)]
+    stages = ["match\n  " + "\n  ".join(matches)] if matches else []
+    if close_iids:
+        stages.append("update\n  " + "\n  ".join(
+            f"$c{i} has system-to {literal(system_time)};" for i in range(len(close_iids))))
+    if inserts:
+        stages.append("insert\n  " + "\n  ".join(inserts))
+    return "\n".join(stages), list(entities.by_ref)
