@@ -85,7 +85,7 @@ define
 
 Model-definition validation, done when the class is created:
 - A fact has at least one `Subject` or exactly one `FactId`.
-- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`. This keeps keyword arguments unambiguous (§5).
+- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with `typeql_label` and `is_abstract`, which are class attributes of every entity and fact.
 - Every entity that a fact refers to has a `Key`. The library needs a stable handle to address an entity from Python.
 
 **`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
@@ -153,7 +153,7 @@ This produces exactly the six-row tables in both blog posts.
 
 ```python
 {"daily_rate": 211.0}                    # set
-{"manager": UNSET}                       # clear an optional field
+{"manager": UNSET}                       # clear an optional field (None works too)
 {"skills": Add("rust"), "tags": Remove("temp")}
 ```
 
@@ -166,7 +166,7 @@ Each public write runs in a single TypeDB write transaction:
 1. **Read.** One concept-row query returns all of the timeline's current versions, not only those overlapping the write: step 2 needs the versions around `a` to resolve `W`. It returns them with their IIDs and the attributes and role players the model declares. **Decision:** the library assumes each fact type's schema matches its Python class, so a version has no content the class doesn't declare. Anything else on a version is not carried into the versions that replace it.
 2. **Resolve.** The write's `valid_from` and `valid_to` are turned into a concrete `W = [a, b)` from the versions just read: `UNTIL_NEXT_CHANGE` and the start of a retraction with no arguments are resolved as in §4.1. This is a pure function, tested on its own.
 3. **Plan.** `plan_splice(versions, change, W) -> WritePlan` is a pure function. The plan lists versions to close and versions to insert, without system times; step 4 stamps them all with the transaction's single `T` (§4.3). It is unit-tested without a database, including property-based tests (Hypothesis): no overlaps, coverage outside `W` is preserved, and every closed version keeps its valid time.
-4. **Write.** The plan is rendered to TypeQL. Old versions and role players are addressed by `iid`, so the queries are flat `update` and `insert` statements. The `try {}` gymnastics from the blog posts aren't needed, because the optional values were already resolved in Python.
+4. **Write.** The plan is rendered to TypeQL. Old versions are addressed by `iid` and role players by their key, so the queries are flat `update` and `insert` statements. The `try {}` gymnastics from the blog posts aren't needed, because the optional values were already resolved in Python.
 5. **Verify.** A version of `overlapping-current-facts()` limited to this timeline must return nothing. Otherwise the transaction is rolled back with `OverlapError`.
 6. **Commit.** An isolation conflict is raised as `ConcurrentWriteError` (§4.4). A write whose plan is empty commits nothing.
 
@@ -333,7 +333,7 @@ fb.facts_about(alex, known_at=...)                                  # every bite
    ```
    `$f` is bound to the fact. The library appends `true == holds-as-of($f, ...)` and its own fetch.
 2. **Fragments**, for writing your own queries: `Employment.tql.holds_as_of("$e", vt, tt)` returns a pattern string. `tql.literal(dt)` formats values.
-3. **Raw queries**: `fb.query(typeql, mode="read")` returns driver results; `mode` is `"read"`, `"write"` or `"schema"`, and write and schema queries are committed. `fb.transaction()` exposes `.raw` with the driver transaction, so raw TypeQL and library writes can share one commit. Raw queries can call the generated schema functions (`holds-as-of`, `holds-at`, `overlapping-current-facts`), which are ordinary TypeDB functions available to any client. Once anchors are added (§4.4), raw writes to fact versions should bump the timeline's anchor.
+3. **Raw queries**: `fb.schema()` returns the full TypeQL schema the library defines for the model. `fb.query(typeql, mode="read")` returns driver results; `mode` is `"read"`, `"write"` or `"schema"`, and write and schema queries are committed. `fb.transaction()` exposes `.raw` with the driver transaction, so raw TypeQL and library writes can share one commit. Raw queries can call the generated schema functions (`holds-as-of`, `holds-at`, `overlapping-current-facts`), which are ordinary TypeDB functions available to any client. Once anchors are added (§4.4), raw writes to fact versions should bump the timeline's anchor.
 4. **The driver**: `fb.driver` is the underlying TypeDB driver, for anything the library doesn't cover, such as managing databases or users. Nothing done through it is checked by the library.
 
 ## 6. Enforcement
@@ -361,9 +361,9 @@ bitemporal/
   model.py        Model: the entity and fact types one fact base manages
   schema.py       TypeQL define generation, introspection (from_schema, v0.2), migrate/diff (v0.3)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
-  splice.py       plan_splice: pure planner + in-memory overlay for transactions (v0.2)
+  splice.py       Replace, Patch, Retract, UNSET; plan_splice: pure planner + in-memory overlay for transactions (v0.2)
   queries.py      every TypeQL query the library sends; literal formatting
-  timeline.py     Timeline, TimelineHandle, UNSET; reading, writing and checking a timeline inside a transaction
+  timeline.py     Timeline, TimelineHandle; reading, writing and checking a timeline inside a transaction
   fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot, Transaction (v0.2)
   results.py      Version, WriteResult
   checks.py       invariant queries, fb.check() (v0.2)
@@ -383,13 +383,13 @@ Testing: `splice.py` and `queries.py` are pure and get most of the tests (unit a
 ## 8. Phasing
 
 - **v0.1:** model definition and schema generation; `put`, `patch`, `end` and `retract`; `get`, `history` and `audit`; the per-write overlap check; the clock guard; raw-query escape hatch; the blog scenarios passing.
-- **v0.2:** `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; `fb.check()` and the CLI.
+- **v0.2:** `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
 - **v0.3:** `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
-- **Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); async.
+- **Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); `fb.purge()` for erasure (§6); async.
 
 ## 9. Deferred: performance
 
 Performance is deliberately left until after the PoC. Things to look at then:
-- `get` relies on `return first` together with the no-overlap invariant.
+- `get` relies on the no-overlap invariant: it reads every version that holds at `valid_at`, which is at most one, and raises `OverlapError` if it finds more.
 - `history`, `audit` and the per-write overlap check scan every version of a timeline. Long-lived, frequently corrected timelines need benchmarking.
 - How often conflict retries fire under realistic contention, once anchors exist (§4.4).
