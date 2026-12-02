@@ -11,12 +11,13 @@ from .errors import (
                      ModelError,
                      OverlapError,
 )
-from .fact_base import FactBase, open_driver
+from .fact_base import FactBase, Snapshot, open_driver
 from .fields import Field
+from .filters import F
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from .model import Model
 from .records import Entity, Fact, Key, Ref, Role, Subject
-from .results import Version, WriteResult
+from .results import Revision, Version, WriteResult
 from .splice import UNSET
 from .timeline import Timeline, TimelineHandle
 from .transaction import TimelineWriter, Transaction
@@ -24,7 +25,7 @@ from .transaction import TimelineWriter, Transaction
 __all__ = [
     "FactBase", "open_driver", "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "Model",
     "Entity", "Fact", "Key", "Subject", "Role", "Field", "Ref",
-    "Version", "WriteResult", "Interval", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
+    "Version", "WriteResult", "Revision", "Snapshot", "F", "Interval", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
     "Clock", "SystemClock", "FixedClock",
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",
     "OverlapError", "ClockSkewError", "ConcurrentWriteError",

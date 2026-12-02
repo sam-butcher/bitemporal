@@ -364,6 +364,22 @@ def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[
     return {name: _coerce_field(field, subjects[name], fact_type.__name__) for name, field in expected.items()}
 
 
+def coerce_filters(fact_type: type[Fact], filters: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a search's field filters: any of the fact's fields, each with one value. For a role
+    that's an entity or ``Ref``; for a sequence field, one element that the sequence must contain."""
+    fields = fact_type.fields()
+    unknown = set(filters) - set(fields)
+    if unknown:
+        raise InvalidFactError(f"{fact_type.__name__} has no field(s) {sorted(unknown)}")
+    coerced = {}
+    for name, value in filters.items():
+        field_path = f"{fact_type.__name__}.{name}"
+        if value is None:
+            raise InvalidFactError(f"{field_path}: filter on a value; None is not one")
+        coerced[name] = _coerce_one(fields[name], value, field_path)
+    return coerced
+
+
 def coerce_content(fact_type: type[Fact], content: Content, *, partial: bool) -> dict[str, Any]:
     """Validate content fields. With ``partial``, only the given fields (a patch)."""
     fields = fact_type.content_fields()

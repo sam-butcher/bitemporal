@@ -12,7 +12,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from .fields import Cardinality
+from .fields import Cardinality, FieldInfo
+from .filters import ResolvedComparison
 from .records import Entity, Fact, Ref, TimelineKey
 from .splice import NewVersion
 
@@ -107,6 +108,42 @@ def holds_at_pattern(valid_at: datetime) -> str:
 def holds_as_of_pattern(valid_at: datetime, known_at: datetime) -> str:
     """The version held at ``valid_at``, as believed at ``known_at``."""
     return f"true == holds-as-of({VERSION}, {literal(valid_at)}, {literal(known_at)});"
+
+
+def believed_pattern(known_at: datetime | None) -> str:
+    """The version is believed now (``known_at=None``), or was believed at ``known_at``."""
+    return current_pattern() if known_at is None else believed_at_pattern(known_at)
+
+
+def holds_pattern(valid_at: datetime, known_at: datetime | None) -> str:
+    """The version holds at ``valid_at``, as believed now (``known_at=None``) or at ``known_at``."""
+    return holds_at_pattern(valid_at) if known_at is None else holds_as_of_pattern(valid_at, known_at)
+
+
+def field_equals_pattern(field: FieldInfo, value: Any) -> str:
+    """The version's ``field`` has ``value``: a role played by that entity, or an attribute with that value.
+    For a sequence field, ``value`` is one of its elements."""
+    if field.is_role:
+        return f"{VERSION} links ({field.label}: $player); {entity_pattern('$player', value)}"
+    return f"{VERSION} has {field.label} {literal(value, field.value_type)};"
+
+
+def comparison_pattern(comparison: ResolvedComparison) -> str:
+    """The version has a value of the comparison's attribute that compares as required."""
+    field = comparison.field
+    return (f"{VERSION} has {field.label} $value; "
+            f"$value {comparison.operator} {literal(comparison.value, field.value_type)};")
+
+
+def involves_entity_pattern(ref: Ref[Any]) -> str:
+    """The entity plays some role in the version."""
+    return f"{VERSION} links ($player); {entity_pattern('$player', ref)}"
+
+
+def recorded_at_pattern(at: datetime) -> str:
+    """The version was opened or closed at exactly system time ``at``."""
+    at_literal = literal(at)
+    return f"{{ {VERSION} has system-from {at_literal}; }} or {{ {VERSION} has system-to {at_literal}; }};"
 
 
 def read_versions_query(fact_type: type[Fact], filter_patterns: Sequence[str],

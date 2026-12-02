@@ -1,0 +1,125 @@
+"""Reads across timelines (design §5.5), on blog post 2's scenario plus a second, uncorrected employee.
+
+The blog post answers its headline questions with raw TypeQL; here the same answers come from
+``find``, ``snapshot``, ``diff``, ``changes`` and ``facts_about``.
+"""
+
+import pytest
+
+from bitemporal import F, InvalidFactError
+
+from .conftest import utc
+from .test_blog_post_2 import Company, Employment, Person
+
+MAR_25 = utc(2026, 3, 25)
+PAYROLL_RUN = utc(2026, 3, 25, 12)  # when Acme billed for 25 March
+
+
+@pytest.fixture
+def scenario(fact_base, clock):
+    fb = fact_base([Employment])
+    alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))
+    sam = fb.insert(Person(person_id="P-1002", full_name="Sam Jones"))
+    acme = fb.insert(Company(name="Acme"))
+    globex = fb.insert(Company(name="Globex"))
+    emp = fb.timeline(Employment, employee=alex)
+
+    clock.set(utc(2026, 1, 1, 9))
+    emp.put(employer=acme, daily_rate=100.0, valid_from=utc(2026, 1, 1))
+    fb.timeline(Employment, employee=sam).put(employer=acme, daily_rate=300.0, valid_from=utc(2026, 1, 1))
+    clock.set(utc(2026, 3, 15, 10))
+    emp.patch(daily_rate=211.0, valid_from=utc(2026, 2, 15))
+    clock.set(utc(2026, 4, 1, 10))
+    emp.patch(employer=globex, daily_rate=250.0, valid_from=utc(2026, 3, 1))
+    clock.set(utc(2026, 8, 1, 10))
+    emp.end(utc(2026, 9, 1))
+    return fb, alex, sam, acme, globex
+
+
+def summary(versions):
+    return [(v.employee.key, v.employer.key, v.daily_rate) for v in versions]
+
+
+def test_who_was_on_acmes_books_when_payroll_ran(scenario):
+    fb, *_, acme, _ = scenario
+    as_billed = fb.find(Employment, employer=acme, valid_at=MAR_25, known_at=PAYROLL_RUN)
+    assert summary(as_billed) == [("P-1001", "Acme", 211.0), ("P-1002", "Acme", 300.0)]
+    assert summary(fb.find(Employment, employer=acme, valid_at=MAR_25)) == [("P-1002", "Acme", 300.0)]
+
+
+def test_find_by_subject_and_by_comparison(scenario):
+    fb, alex, *_ = scenario
+    assert summary(fb.find(Employment, employee=alex, valid_at=utc(2026, 6, 1))) == [("P-1001", "Globex", 250.0)]
+    assert summary(fb.find(Employment, valid_at=MAR_25, where=F.daily_rate > 260)) == [("P-1002", "Acme", 300.0)]
+    in_band = (F.daily_rate >= 250) & (F.daily_rate < 300)
+    assert summary(fb.find(Employment, valid_at=MAR_25, where=in_band)) == [("P-1001", "Globex", 250.0)]
+
+
+def test_a_raw_match_pattern_cannot_collide_with_the_librarys_variables(scenario):
+    fb, alex, *_ = scenario
+    # $player and $attribute are also the names the library's own stages use.
+    globex_staff = '$f links (employer: $player); $player has name "Globex", has $attribute;'
+    assert summary(fb.find(Employment, employee=alex, valid_at=MAR_25, match=globex_staff)) == [
+        ("P-1001", "Globex", 250.0)]
+
+
+def test_find_rejects_filters_it_cannot_apply(scenario):
+    fb, *_ = scenario
+    with pytest.raises(InvalidFactError, match="no field"):
+        fb.find(Employment, valid_at=MAR_25, salary=1)
+    with pytest.raises(InvalidFactError, match="compares attributes"):
+        fb.find(Employment, valid_at=MAR_25, where=F.employer == Company.ref("Acme"))
+    with pytest.raises(InvalidFactError, match="None is not one"):
+        fb.find(Employment, valid_at=MAR_25, employer=None)
+
+
+def test_a_snapshot_reads_everything_at_one_point(scenario, clock):
+    fb, alex, _, acme, _ = scenario
+    billed = fb.snapshot(valid_at=MAR_25, known_at=PAYROLL_RUN)
+    assert billed.get(Employment, employee=alex).daily_rate == 211.0
+    assert summary(billed.find(Employment, employer=acme)) == [("P-1001", "Acme", 211.0), ("P-1002", "Acme", 300.0)]
+    assert summary(billed.facts_about(alex)) == [("P-1001", "Acme", 211.0)]
+
+    now = fb.snapshot(valid_at=MAR_25)  # known_at is fixed to the clock's time now
+    clock.set(utc(2026, 9, 1))
+    fb.timeline(Employment, employee=alex).retract()
+    assert now.get(Employment, employee=alex).employer.key == "Globex"
+
+
+def test_who_was_billed_to_the_wrong_employer(scenario):
+    fb, *_ = scenario
+    assert [(then.employer.key, now.employer.key)
+            for then, now in fb.diff(Employment, valid_at=MAR_25, known_at=(PAYROLL_RUN, None))] == [("Acme", "Globex")]
+
+
+def test_was_anyone_paid_at_a_corrected_rate(scenario):
+    fb, *_ = scenario
+    [(then, now)] = fb.diff(Employment, valid_at=utc(2026, 2, 20), known_at=(utc(2026, 3, 1), None))
+    assert (then.employee.key, then.daily_rate, now.daily_rate) == ("P-1001", 100.0, 211.0)
+    assert fb.diff(Employment, valid_at=utc(2026, 2, 20), known_at=(utc(2026, 3, 1), utc(2026, 3, 2))) == []
+
+
+def test_diff_reports_a_fact_that_appeared_or_disappeared(scenario):
+    fb, *_ = scenario
+    [(then, now)] = fb.diff(Employment, valid_at=utc(2026, 9, 15), known_at=(utc(2026, 7, 1), None))
+    assert (then.employer.key, now) == ("Globex", None)  # alex's resignation was recorded on 1 August
+
+
+def test_changes_lists_everything_one_correction_recorded(scenario):
+    fb, *_ = scenario
+    correction = fb.changes(system_at=utc(2026, 3, 15, 10))
+    assert correction.at == utc(2026, 3, 15, 10)
+    assert [(v.daily_rate, v.valid.start, v.valid.end) for v in correction.superseded] == [
+        (100.0, utc(2026, 1, 1), None)]
+    assert [(v.daily_rate, v.valid.start, v.valid.end) for v in correction.asserted] == [
+        (100.0, utc(2026, 1, 1), utc(2026, 2, 15)), (211.0, utc(2026, 2, 15), None)]
+    assert fb.changes(system_at=utc(2026, 3, 15, 11)).asserted == []
+
+
+def test_facts_about_an_entity(scenario):
+    fb, alex, _, acme, _ = scenario
+    assert [(v.employer.key, v.daily_rate) for v in fb.facts_about(alex)] == [
+        ("Acme", 100.0), ("Acme", 211.0), ("Globex", 250.0)]
+    assert [(v.employer.key, v.daily_rate) for v in fb.facts_about(alex, known_at=utc(2026, 3, 20))] == [
+        ("Acme", 100.0), ("Acme", 211.0)]
+    assert {v.employee.key for v in fb.facts_about(acme, known_at=PAYROLL_RUN)} == {"P-1001", "P-1002"}

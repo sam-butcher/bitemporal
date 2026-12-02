@@ -18,16 +18,18 @@ from typedb.driver import (
     TypeDBDriverException,
 )
 
-from . import _driver, queries
+from . import _driver, queries, searching
 from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
+from .filters import Condition
 from .model import Model
 from .records import Entity, Fact, FactT, Ref, stored_value, to_ref
-from .results import Version
+from .results import BeliefChange, Revision, Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
 from .transaction import Transaction
+from .values import utc_instant
 
 QueryMode = Literal["read", "write", "schema"]
 """The kind of transaction a raw query runs in. Write and schema queries are committed."""
@@ -181,6 +183,55 @@ class FactBase:
         """Shorthand for ``timeline(fact_type, **subjects).get(valid_at=..., known_at=...)``."""
         return self.timeline(fact_type, **subjects).get(valid_at=valid_at, known_at=known_at)
 
+    # ------------------------------------------------------------------ reads across timelines
+
+    @overload
+    def find(self, fact_type: type[FactT], *, valid_at: datetime, known_at: datetime | None = None,
+             where: Condition | None = None, match: str | None = None,
+             **filters: Any) -> list[Version[FactT]]: ...
+    @overload
+    def find(self, fact_type: str, *, valid_at: datetime, known_at: datetime | None = None,
+             where: Condition | None = None, match: str | None = None, **filters: Any) -> list[Version[Fact]]: ...
+    def find(self, fact_type: type[Fact] | str, *, valid_at: datetime, known_at: datetime | None = None,
+             where: Condition | None = None, match: str | None = None, **filters: Any) -> list[Version[Any]]:
+        """The facts that hold at ``valid_at``, as believed now (or at ``known_at``), that pass every filter.
+
+        ``**filters`` match a field's value: an entity or ``Ref`` for a role (subjects included), a value
+        for an attribute, or one element for a sequence field. ``where=`` compares attributes:
+        ``where=(F.daily_rate > 200) & (F.note == "x")``. ``match=`` is a raw TypeQL pattern in which
+        ``$f`` is the fact: ``match='$f links (employer: $c); $c has name "Acme";'``.
+        """
+        return searching.find(self._ctx, self.model.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
+                              filters=filters, where=where, match=match)
+
+    def snapshot(self, *, valid_at: datetime, known_at: datetime | None = None) -> Snapshot:
+        """One point on both axes for every fact read through it. ``known_at`` defaults to the clock's
+        time now, fixed when the snapshot is made, so later writes never change what it reads."""
+        known = self._ctx.now() if known_at is None else utc_instant(known_at, "known_at")
+        return Snapshot(self._ctx, utc_instant(valid_at, "valid_at"), known)
+
+    @overload
+    def diff(self, fact_type: type[FactT], *, valid_at: datetime,
+             known_at: tuple[datetime, datetime | None]) -> list[BeliefChange[FactT]]: ...
+    @overload
+    def diff(self, fact_type: str, *, valid_at: datetime,
+             known_at: tuple[datetime, datetime | None]) -> list[BeliefChange[Fact]]: ...
+    def diff(self, fact_type: type[Fact] | str, *, valid_at: datetime,
+             known_at: tuple[datetime, datetime | None]) -> list[BeliefChange[Any]]:
+        """Reconciliation: for each timeline whose fact at ``valid_at`` was believed differently at
+        ``known_at=(then, now)`` (``now=None`` meaning now), the ``(then, now)`` pair of versions, either
+        of which may be None."""
+        then, now = known_at
+        return searching.diff(self._ctx, self.model.fact_type(fact_type), valid_at=valid_at, then=then, now=now)
+
+    def changes(self, *, system_at: datetime) -> Revision:
+        """Audit: every version, of every fact type, closed or opened at exactly ``system_at``."""
+        return searching.changes(self._ctx, system_at)
+
+    def facts_about(self, entity: Entity | Ref[Any], *, known_at: datetime | None = None) -> list[Version[Any]]:
+        """Every version believed now (or at ``known_at``) of every fact the entity plays a role in."""
+        return searching.facts_about(self._ctx, entity, known_at=known_at)
+
     # ------------------------------------------------------------------ escape hatch
 
     def query(self, typeql: str, *, mode: QueryMode = "read") -> list[Any] | None:
@@ -199,3 +250,48 @@ class FactBase:
             if mode != "read":
                 _driver.commit(tx)
         return result
+
+
+class Snapshot:
+    """One point on both axes, valid time and system time, for every fact read through it."""
+
+    def __init__(self, context: Context, valid_at: datetime, known_at: datetime):
+        self._ctx = context
+        self._valid_at = valid_at
+        self._known_at = known_at
+
+    @property
+    def valid_at(self) -> datetime:
+        return self._valid_at
+
+    @property
+    def known_at(self) -> datetime:
+        return self._known_at
+
+    def __repr__(self) -> str:
+        return f"Snapshot(valid_at={self._valid_at.isoformat()}, known_at={self._known_at.isoformat()})"
+
+    @overload
+    def get(self, fact_type: type[FactT], **subjects: Any) -> Version[FactT] | None: ...
+    @overload
+    def get(self, fact_type: str, **subjects: Any) -> Version[Fact] | None: ...
+    def get(self, fact_type: type[Fact] | str, **subjects: Any) -> Version[Any] | None:
+        """The version of one timeline that held at the snapshot's point."""
+        handle = TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, subjects))
+        return handle.get(valid_at=self._valid_at, known_at=self._known_at)
+
+    @overload
+    def find(self, fact_type: type[FactT], *, where: Condition | None = None, match: str | None = None,
+             **filters: Any) -> list[Version[FactT]]: ...
+    @overload
+    def find(self, fact_type: str, *, where: Condition | None = None, match: str | None = None,
+             **filters: Any) -> list[Version[Fact]]: ...
+    def find(self, fact_type: type[Fact] | str, *, where: Condition | None = None, match: str | None = None,
+             **filters: Any) -> list[Version[Any]]:
+        """:meth:`FactBase.find` at the snapshot's point."""
+        return searching.find(self._ctx, self._ctx.model.fact_type(fact_type), valid_at=self._valid_at,
+                              known_at=self._known_at, filters=filters, where=where, match=match)
+
+    def facts_about(self, entity: Entity | Ref[Any]) -> list[Version[Any]]:
+        """The versions that hold at the snapshot's point of every fact the entity plays a role in."""
+        return searching.facts_about(self._ctx, entity, known_at=self._known_at, valid_at=self._valid_at)

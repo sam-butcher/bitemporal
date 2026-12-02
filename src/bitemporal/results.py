@@ -32,6 +32,19 @@ class Version(Generic[FactT]):
         return getattr(fact, name)
 
 
+BeliefChange = tuple[Version[FactT] | None, Version[FactT] | None]
+"""What ``diff`` returns per timeline: its version at a valid time under the earlier belief, and under
+the later one. Either is None where the timeline said nothing."""
+
+
+@dataclass(frozen=True)
+class Revision:
+    """Everything recorded at one system time: the versions it closed, and the versions it opened."""
+    at: datetime
+    superseded: list[Version[Any]]
+    asserted: list[Version[Any]]
+
+
 @dataclass(frozen=True)
 class WriteResult:
     """The outcome of one write: its system time, and how many versions it closed and inserted."""

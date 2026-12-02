@@ -364,11 +364,13 @@ bitemporal/
   splice.py       Replace, Patch, Retract, UNSET; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   queries.py      every TypeQL query the library sends; literal formatting
   reading.py      reading versions of any fact type through filter stages, and decoding them
+  filters.py      F and where= conditions: comparisons on a fact's attributes
+  searching.py    reads across timelines: find, facts_about, diff, changes
   timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
   writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
   transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
   fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
-  results.py      Version, WriteResult
+  results.py      Version, WriteResult, Revision, BeliefChange
   checks.py       invariant queries, fb.check() (v0.2)
   clock.py        Clock, SystemClock, FixedClock
   errors.py       BitemporalError and its subclasses (below)

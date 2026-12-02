@@ -119,23 +119,16 @@ class TimelineHandle(Generic[FactT]):
 
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[FactT] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
-        valid_instant = utc_instant(valid_at, "valid_at")
-        if known_at is None:
-            holds = queries.holds_at_pattern(valid_instant)
-        else:
-            holds = queries.holds_as_of_pattern(valid_instant, utc_instant(known_at, "known_at"))
-        versions = self._read(holds)
+        known = None if known_at is None else utc_instant(known_at, "known_at")
+        versions = self._read(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
         if len(versions) > 1:
             raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
         return versions[0] if versions else None
 
     def history(self, *, known_at: datetime | None = None) -> Timeline[FactT]:
         """The valid-time timeline as believed now (or at ``known_at``), in valid-time order."""
-        if known_at is None:
-            believed = queries.current_pattern()
-        else:
-            believed = queries.believed_at_pattern(utc_instant(known_at, "known_at"))
-        return Timeline(self._read(believed))
+        known = None if known_at is None else utc_instant(known_at, "known_at")
+        return Timeline(self._read(queries.believed_pattern(known)))
 
     def audit(self) -> list[Version[FactT]]:
         """Every version ever recorded, superseded ones included, in order of system time then valid time."""
