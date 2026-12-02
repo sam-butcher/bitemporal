@@ -117,11 +117,6 @@ def test_literals(value, value_type, expected):
     assert literal(value, value_type) == expected
 
 
-def test_literals_reject_unrepresentable_values():
-    with pytest.raises(ValueError):
-        literal(float("nan"), float)
-    with pytest.raises(ValueError):
-        literal(datetime(2026, 1, 1), datetime)
 
 
 def test_timeline_pattern():

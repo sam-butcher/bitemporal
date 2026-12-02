@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
-from .values import require_aware
+from .values import utc_instant
 
 
 class Clock(Protocol):
@@ -25,13 +25,13 @@ class FixedClock:
     """A clock that only moves when told to. For tests and backfills."""
 
     def __init__(self, at: datetime):
-        self._at = require_aware(at, "clock time")
+        self._at = utc_instant(at, "clock time")
 
     def now(self) -> datetime:
         return self._at
 
     def set(self, at: datetime) -> None:
-        self._at = require_aware(at, "clock time")
+        self._at = utc_instant(at, "clock time")
 
     def advance(self, by: timedelta) -> None:
         self._at = self._at + by

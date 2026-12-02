@@ -10,10 +10,11 @@ from typing import Any
 from .errors import InvalidFactError
 
 
-def require_aware(value: datetime, name: str) -> datetime:
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise InvalidFactError(f"{name} must be timezone-aware, got {value!r}")
-    return value
+def utc_instant(value: Any, name: str) -> datetime:
+    """``value`` as a UTC datetime. Only timezone-aware datetimes are accepted."""
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise InvalidFactError(f"{name} must be a timezone-aware datetime, got {value!r}")
+    return value.astimezone(timezone.utc)
 
 
 def coerce_value(value: Any, value_type: type, name: str) -> Any:
@@ -36,9 +37,7 @@ def coerce_value(value: Any, value_type: type, name: str) -> Any:
             raise InvalidFactError(f"{name}: TypeDB can't store {value!r}")
         return value
     if value_type is datetime:
-        if not isinstance(value, datetime):
-            raise InvalidFactError(f"{name}: expected a datetime, got {value!r}")
-        return require_aware(value, name).astimezone(timezone.utc)
+        return utc_instant(value, name)
     if value_type is date:
         if isinstance(value, datetime) or not isinstance(value, date):
             raise InvalidFactError(f"{name}: expected a date, got {value!r}")

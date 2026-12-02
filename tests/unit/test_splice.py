@@ -143,8 +143,6 @@ def test_resolve_window():
     assert resolve_window(current, day(5), None) == Interval(day(5), None)
     assert resolve_window(current, None, None) == Interval(day(3), None)  # retract everything
     assert resolve_window([], None, None) is None
-    with pytest.raises(InvalidFactError, match="valid_to needs a valid_from"):
-        resolve_window(current, None, day(15))
     with pytest.raises(InvalidFactError, match="after"):
         resolve_window(current, day(5), day(5))
 

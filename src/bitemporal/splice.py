@@ -106,13 +106,12 @@ def resolve_window(current: Sequence[StoredVersion], valid_from: datetime | None
                    valid_to: ValidTo) -> Interval | None:
     """Turn a write's ``valid_from``/``valid_to`` arguments into the concrete window ``W``.
 
-    ``valid_to=UNTIL_NEXT_CHANGE`` becomes :func:`end_of_change`. ``valid_from=None`` means the whole
-    timeline (retracting everything), so ``valid_to`` must then be None too; it starts at
-    :func:`earliest_start`, and an empty timeline gives None: there is no valid time to write over.
+    ``valid_to=UNTIL_NEXT_CHANGE`` becomes :func:`end_of_change`. ``valid_from=None`` (with
+    ``valid_to=None``) means the whole timeline: it starts at :func:`earliest_start`, and an empty
+    timeline gives None, as there is no valid time to write over.
     """
     if valid_from is None:
-        if valid_to is not None:
-            raise InvalidFactError("valid_to needs a valid_from; with neither, the whole timeline is retracted")
+        assert valid_to is None, "only retract() omits valid_from, and it then requires valid_to=None"
         valid_from = earliest_start(current)
         if valid_from is None:
             return None

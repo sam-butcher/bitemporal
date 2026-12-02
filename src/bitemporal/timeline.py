@@ -35,7 +35,7 @@ from .splice import (
     plan_splice,
     resolve_window,
 )
-from .values import require_aware
+from .values import utc_instant
 
 
 class _Unset:
@@ -82,7 +82,7 @@ class Timeline(Sequence[Version[F]]):
 
     def at(self, instant: datetime) -> Version[F] | None:
         """The version that holds at valid time ``instant``, or None if the fact didn't hold then."""
-        instant = require_aware(instant, "t")
+        instant = utc_instant(instant, "instant")
         for version in self._versions:
             if version.valid.contains(instant):
                 return version
@@ -288,7 +288,7 @@ class TimelineHandle(Generic[F]):
 
     def _write(self, change: Change, valid_from: datetime | None,
                valid_to: datetime | UntilNextChange | None) -> WriteResult:
-        start = None if valid_from is None else self._ctx.instant(valid_from, "valid_from")
+        start = None if valid_from is None else utc_instant(valid_from, "valid_from")
         end = self._valid_to_instant(valid_to)
         now = self._ctx.now()
         with self._ctx.transaction(TransactionType.WRITE) as tx:
@@ -300,17 +300,17 @@ class TimelineHandle(Generic[F]):
     def _valid_to_instant(self, valid_to: datetime | UntilNextChange | None) -> ValidTo:
         if valid_to is None or isinstance(valid_to, UntilNextChange):
             return valid_to
-        return self._ctx.instant(valid_to, "valid_to")
+        return utc_instant(valid_to, "valid_to")
 
     # ------------------------------------------------------------------ reads
 
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[F] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
-        valid_instant = self._ctx.instant(valid_at, "valid_at")
+        valid_instant = utc_instant(valid_at, "valid_at")
         if known_at is None:
             holds = queries.holds_at_pattern(valid_instant)
         else:
-            holds = queries.holds_as_of_pattern(valid_instant, self._ctx.instant(known_at, "known_at"))
+            holds = queries.holds_as_of_pattern(valid_instant, utc_instant(known_at, "known_at"))
         versions = self._read(holds)
         if len(versions) > 1:
             raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
@@ -321,7 +321,7 @@ class TimelineHandle(Generic[F]):
         if known_at is None:
             believed = queries.current_pattern()
         else:
-            believed = queries.believed_at_pattern(self._ctx.instant(known_at, "known_at"))
+            believed = queries.believed_at_pattern(utc_instant(known_at, "known_at"))
         return Timeline(self._read(believed))
 
     def audit(self) -> list[Version[F]]:

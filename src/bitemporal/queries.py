@@ -7,7 +7,6 @@ else is built here.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -21,7 +20,10 @@ from .splice import NewVersion
 
 
 def literal(value: Any, value_type: type | None = None) -> str:
-    """A TypeQL literal for ``value``. ``value_type`` picks the TypeQL type when Python's is ambiguous."""
+    """A TypeQL literal for ``value``, which has already been checked by :func:`~.values.coerce_value`.
+
+    ``value_type`` picks the TypeQL type when Python's is ambiguous.
+    """
     value_type = value_type or type(value)
     if value_type is bool:
         return "true" if value else "false"
@@ -30,19 +32,11 @@ def literal(value: Any, value_type: type | None = None) -> str:
     if value_type is int:
         return str(int(value))
     if value_type is float:
-        value = float(value)
-        if not math.isfinite(value):
-            raise ValueError(f"TypeQL can't represent {value!r}")
-        text = format(Decimal(repr(value)), "f")
+        text = format(Decimal(repr(float(value))), "f")
         return text if "." in text else text + ".0"
     if value_type is Decimal:
-        value = Decimal(value)
-        if not value.is_finite():
-            raise ValueError(f"TypeQL can't represent {value!r}")
-        return format(value, "f") + "dec"
+        return format(Decimal(value), "f") + "dec"
     if issubclass(value_type, datetime):
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError(f"datetimes must be timezone-aware, got {value!r}")
         text = value.astimezone(timezone.utc).replace(tzinfo=None).isoformat()
         return text + "Z"
     if issubclass(value_type, date):
