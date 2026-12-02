@@ -372,7 +372,8 @@ bitemporal/
   transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
   fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
   results.py      Version, WriteResult, Revision, BeliefChange
-  checks.py       invariant queries, fb.check() (v0.2)
+  checks.py       invariant queries, fb.check(), Violation (v0.2)
+  cli.py          the bitemporal command: bitemporal check (v0.2)
   clock.py        Clock, SystemClock, FixedClock
   errors.py       BitemporalError and its subclasses (below)
   _context.py     internal: the connection, model, clock and time handling a fact base shares with its timelines

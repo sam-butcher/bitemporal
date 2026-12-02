@@ -192,6 +192,22 @@ def overlapping_versions_query(timeline: TimelineKey[Any]) -> str:
             f"select {VERSION}, $other;")
 
 
+# --------------------------------------------------------------------------- checking invariants
+
+def overlapping_current_versions_query() -> str:
+    """Rows of ``$f`` and ``$other``, current versions of one timeline that overlap, with ``$f``'s type.
+    Each pair comes back twice, once each way round."""
+    return (f"match\n  let {VERSION}, $other in overlapping-current-facts();\n  {VERSION} isa! $type;\n"
+            f"select {VERSION}, $other, $type;")
+
+
+def empty_interval_query(start_label: str, end_label: str) -> str:
+    """Rows of ``$f`` and its ``$type``, for each version whose ``end_label`` is not after its ``start_label``."""
+    return (f"match\n  {VERSION} isa! $type; $type sub bitemporal-fact;\n"
+            f"  {VERSION} has {start_label} $start, has {end_label} $end; $end <= $start;\n"
+            f"select {VERSION}, $type;")
+
+
 # --------------------------------------------------------------------------- writing timelines
 
 class _EntityVariables:

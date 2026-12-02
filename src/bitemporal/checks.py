@@ -1,0 +1,56 @@
+"""Checking a database's bitemporal invariants, for data that raw TypeQL writes may have broken (design §6).
+
+The checks need no model: they run on every subtype of ``bitemporal-fact``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+from typedb.driver import Driver, Transaction, TransactionType
+
+from . import _driver, queries
+
+
+class Invariant(Enum):
+    OVERLAP = "current versions of one timeline overlap in valid time"
+    SYSTEM_INTERVAL = "system-to is not after system-from"
+    VALID_INTERVAL = "valid-to is not after valid-from"
+
+
+@dataclass(frozen=True)
+class Violation:
+    """An invariant that some versions break: their fact type's label, and their IIDs."""
+    invariant: Invariant
+    fact_type: str
+    iids: tuple[str, ...]
+
+    def __str__(self) -> str:
+        return f"{self.fact_type} {', '.join(self.iids)}: {self.invariant.value}"
+
+
+def check_database(driver: Driver, database: str) -> list[Violation]:
+    """Every violation in ``database``, in one read transaction."""
+    with _driver.transaction(driver, database, TransactionType.READ) as tx:
+        return check(tx)
+
+
+def check(tx: Transaction) -> list[Violation]:
+    """Every violation visible to ``tx``."""
+    return [*_overlaps(tx),
+            *_empty_intervals(tx, Invariant.SYSTEM_INTERVAL, "system-from", "system-to"),
+            *_empty_intervals(tx, Invariant.VALID_INTERVAL, "valid-from", "valid-to")]
+
+
+def _overlaps(tx: Transaction) -> list[Violation]:
+    pairs = {(row.get("type").get_label(), tuple(sorted((row.get(queries.VERSION_NAME).get_iid(),
+                                                         row.get("other").get_iid()))))
+             for row in _driver.rows(tx, queries.overlapping_current_versions_query())}
+    return [Violation(Invariant.OVERLAP, fact_type, iids) for fact_type, iids in sorted(pairs)]
+
+
+def _empty_intervals(tx: Transaction, invariant: Invariant, start_label: str, end_label: str) -> list[Violation]:
+    found = {(row.get("type").get_label(), row.get(queries.VERSION_NAME).get_iid())
+             for row in _driver.rows(tx, queries.empty_interval_query(start_label, end_label))}
+    return [Violation(invariant, fact_type, (iid,)) for fact_type, iid in sorted(found)]

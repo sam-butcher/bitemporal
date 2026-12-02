@@ -20,6 +20,7 @@ from typedb.driver import (
 
 from . import _driver, queries, searching
 from ._context import Context
+from .checks import Violation, check_database
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
 from .filters import Condition
@@ -231,6 +232,13 @@ class FactBase:
     def facts_about(self, entity: Entity | Ref[Any], *, known_at: datetime | None = None) -> list[Version[Any]]:
         """Every version believed now (or at ``known_at``) of every fact the entity plays a role in."""
         return searching.facts_about(self._ctx, entity, known_at=known_at)
+
+    # ------------------------------------------------------------------ enforcement
+
+    def check(self) -> list[Violation]:
+        """Every violation of the bitemporal invariants in the database, for data that raw writes may
+        have broken. Empty when the database is consistent. Also available as ``bitemporal check``."""
+        return check_database(self.driver, self.database)
 
     # ------------------------------------------------------------------ escape hatch
 
