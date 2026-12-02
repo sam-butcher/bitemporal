@@ -311,9 +311,9 @@ Content = Mapping[str, Any]
 
 
 @dataclass(frozen=True)
-class TimelineKey:
+class TimelineKey(Generic[F]):
     """What identifies one timeline: a fact type and its subject role players."""
-    fact_type: type[Fact]
+    fact_type: type[F]
     subjects: Subjects
 
     def __repr__(self) -> str:

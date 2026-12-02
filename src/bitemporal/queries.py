@@ -73,7 +73,7 @@ def _values_of(value: Any, cardinality: Cardinality) -> Sequence[Any]:
 
 # --------------------------------------------------------------------------- reading timelines
 
-def timeline_pattern(timeline: TimelineKey, variable: str = "$v") -> str:
+def timeline_pattern(timeline: TimelineKey[Any], variable: str = "$v") -> str:
     """Binds ``variable`` to every version (current or not) of the timeline."""
     fields = timeline.fact_type.subject_fields()
     links = ", ".join(f"{fields[name].label}: $s{i}" for i, name in enumerate(fields))
@@ -104,7 +104,7 @@ def holds_as_of_pattern(valid_at: datetime, known_at: datetime, variable: str = 
     return f"true == holds-as-of({variable}, {literal(valid_at)}, {literal(known_at)});"
 
 
-def read_versions_query(timeline: TimelineKey, player_key_labels: Sequence[str], filter_pattern: str = "") -> str:
+def read_versions_query(timeline: TimelineKey[Any], player_key_labels: Sequence[str], filter_pattern: str = "") -> str:
     """Everything a read needs about each version ``$v``: its attributes ``$a`` (timestamps included),
     and for each role player its role ``$r``, concrete type ``$pt`` and key ``$k``.
 
@@ -120,19 +120,19 @@ def read_versions_query(timeline: TimelineKey, player_key_labels: Sequence[str],
             f"  try {{ $v links ($r: $p); $p isa! $pt, has $k; {key_types} }};\nselect $v, $a, $r, $pt, $k;")
 
 
-def latest_system_time_query(timeline: TimelineKey) -> str:
+def latest_system_time_query(timeline: TimelineKey[Any]) -> str:
     """One row with ``$m``, the latest ``system-from`` or ``system-to`` on any version of the timeline."""
     return (f"match\n  {timeline_pattern(timeline)}\n"
             f"  {{ $v has system-from $t; }} or {{ $v has system-to $t; }};\nreduce $m = max($t);")
 
 
-def overlapping_versions_query(timeline: TimelineKey) -> str:
+def overlapping_versions_query(timeline: TimelineKey[Any]) -> str:
     """Rows for each current version of the timeline that overlaps another, via ``overlapping-current-facts``."""
     return (f"match\n  let $v, $other in overlapping-current-facts();\n  {timeline_pattern(timeline)}\n"
             f"select $v, $other;")
 
 
-def _filtered_versions_pattern(timeline: TimelineKey, filter_pattern: str) -> str:
+def _filtered_versions_pattern(timeline: TimelineKey[Any], filter_pattern: str) -> str:
     return timeline_pattern(timeline) + (f"\n  {filter_pattern}" if filter_pattern else "")
 
 
@@ -150,7 +150,7 @@ class _EntityVariables:
         return self.by_ref[ref]
 
 
-def _new_version_statement(variable: str, timeline: TimelineKey, version: NewVersion,
+def _new_version_statement(variable: str, timeline: TimelineKey[Any], version: NewVersion,
                            entities: _EntityVariables, system_from: datetime) -> str:
     values = {**version.content, **timeline.subjects}
     links, ownerships = [], []
@@ -168,7 +168,7 @@ def _new_version_statement(variable: str, timeline: TimelineKey, version: NewVer
     return head + ",\n    " + ",\n    ".join(ownerships) + ";"
 
 
-def splice_query(timeline: TimelineKey, close_iids: Sequence[str], new_versions: Sequence[NewVersion],
+def splice_query(timeline: TimelineKey[Any], close_iids: Sequence[str], new_versions: Sequence[NewVersion],
                  system_time: datetime) -> tuple[str, list[Ref[Any]]]:
     """One pipeline: match the players and superseded versions, close them, insert the new versions.
 

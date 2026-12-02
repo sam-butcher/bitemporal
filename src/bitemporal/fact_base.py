@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 from typedb.driver import (
     ConceptRow,
@@ -23,7 +23,7 @@ from ._context import Context
 from .clock import Clock, SystemClock
 from .errors import EntityNotFoundError
 from .model import Model
-from .records import Entity, F, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
+from .records import Entity, F, Fact, Ref, TimelineKey, coerce_subjects, stored_value, to_ref
 from .results import Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
@@ -157,7 +157,11 @@ class FactBase:
 
     # ------------------------------------------------------------------ facts
 
-    def timeline(self, fact_type: type[F] | str, **subjects: Any) -> TimelineHandle[F]:
+    @overload
+    def timeline(self, fact_type: type[F], **subjects: Any) -> TimelineHandle[F]: ...
+    @overload
+    def timeline(self, fact_type: str, **subjects: Any) -> TimelineHandle[Fact]: ...
+    def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineHandle[Any]:
         """A handle on one fact's timeline, identified by its subject role players."""
         fact_class = self.model.fact_type(fact_type)
         refs = coerce_subjects(fact_class, subjects)
@@ -165,8 +169,14 @@ class FactBase:
             self.model.check_entity(ref.type)
         return TimelineHandle(self._ctx, TimelineKey(fact_class, refs))
 
-    def get(self, fact_type: type[F] | str, *, valid_at: datetime,
-            known_at: datetime | None = None, **subjects: Any) -> Version[F] | None:
+    @overload
+    def get(self, fact_type: type[F], *, valid_at: datetime,
+            known_at: datetime | None = None, **subjects: Any) -> Version[F] | None: ...
+    @overload
+    def get(self, fact_type: str, *, valid_at: datetime,
+            known_at: datetime | None = None, **subjects: Any) -> Version[Fact] | None: ...
+    def get(self, fact_type: type[Fact] | str, *, valid_at: datetime,
+            known_at: datetime | None = None, **subjects: Any) -> Version[Any] | None:
         """Shorthand for ``timeline(fact_type, **subjects).get(valid_at=..., known_at=...)``."""
         return self.timeline(fact_type, **subjects).get(valid_at=valid_at, known_at=known_at)
 

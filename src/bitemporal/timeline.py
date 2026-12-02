@@ -121,7 +121,7 @@ class _VersionValues:
 class TimelineTransaction:
     """One timeline, read and written inside a transaction that the caller commits."""
 
-    def __init__(self, tx: Transaction, model: Model, timeline: TimelineKey):
+    def __init__(self, tx: Transaction, model: Model, timeline: TimelineKey[Any]):
         self._tx = tx
         self._model = model
         self._timeline = timeline
@@ -226,13 +226,13 @@ class TimelineTransaction:
 class TimelineHandle(Generic[F]):
     """All the versions of one fact that share the same subjects."""
 
-    def __init__(self, context: Context, timeline: TimelineKey):
+    def __init__(self, context: Context, timeline: TimelineKey[F]):
         self._ctx = context
         self._timeline = timeline
 
     @property
     def fact_type(self) -> type[F]:
-        return self._timeline.fact_type  # type: ignore[return-value]
+        return self._timeline.fact_type
 
     @property
     def subjects(self) -> dict[str, Ref[Any]]:
