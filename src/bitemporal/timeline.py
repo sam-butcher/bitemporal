@@ -24,6 +24,7 @@ from .model import Model
 from .records import Content, F, Ref, TimelineKey, coerce_content, stored_value
 from .results import Version, WriteResult
 from .splice import (
+    UNSET,
     Change,
     NewVersion,
     OnGap,
@@ -36,16 +37,6 @@ from .splice import (
     resolve_window,
 )
 from .values import utc_instant
-
-
-class _Unset:
-    def __repr__(self) -> str:
-        return "UNSET"
-
-
-UNSET = _Unset()
-"""Patch value that clears an optional field."""
-
 
 # --------------------------------------------------------------------------- the versions of a timeline
 
@@ -184,11 +175,11 @@ class TimelineTransaction:
         window = resolve_window(current, valid_from, valid_to)
         plan = WritePlan() if window is None else plan_splice(current, change, window)
         if plan.is_empty:
-            return WriteResult(now, 0, 0)
+            return WriteResult(at=now, superseded=0, asserted=0)
         self._validate_new_versions(plan.inserts)
         self._write(plan, now)
         self._check_no_overlaps()
-        return WriteResult(now, len(plan.closes), len(plan.inserts))
+        return WriteResult(at=now, superseded=len(plan.closes), asserted=len(plan.inserts))
 
     def _check_clock(self, now: datetime) -> None:
         latest = self.latest_system_time()

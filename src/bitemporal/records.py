@@ -23,7 +23,6 @@ from typing import Annotated, Any, ClassVar, Generic, TypeVar
 
 from .errors import InvalidFactError, ModelError
 from .fields import (
-    BASE_FACT_LABEL,
     SUBJECT_ROLE,
     Cardinality,
     FieldInfo,
@@ -209,9 +208,12 @@ class _Record:
             object.__setattr__(self, name, _coerce_field(field, values.get(name, _MISSING), cls.__name__))
 
     def __setattr__(self, name: str, value: Any) -> None:
-        raise AttributeError(f"{type(self).__name__} instances are immutable")
+        self._reject_mutation()
 
     def __delattr__(self, name: str) -> None:
+        self._reject_mutation()
+
+    def _reject_mutation(self) -> None:
         raise AttributeError(f"{type(self).__name__} instances are immutable")
 
     def _values(self) -> dict[str, Any]:
@@ -293,8 +295,6 @@ class Fact(_Record):
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
         if any(issubclass(b, Fact) and b is not Fact for b in cls.__bases__):
             raise ModelError(f"{cls.__name__}: subclassing a fact type isn't supported yet")
-        if (label or class_label(cls.__name__)) == BASE_FACT_LABEL:
-            raise ModelError(f"{cls.__name__}: '{BASE_FACT_LABEL}' is reserved")
         super().__init_subclass__(label=label, **kwargs)
 
     @classmethod

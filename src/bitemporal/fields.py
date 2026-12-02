@@ -72,6 +72,9 @@ _CARDINALITY_ANNOTATIONS = {
 
 # --------------------------------------------------------------------------- per-field options
 
+_LABEL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+
+
 class FieldOptions:
     """What ``Field(...)`` returns: per-field options, read when the class's fields are parsed."""
 
@@ -93,9 +96,6 @@ def Field(*, name: str) -> Any:
     Typed as ``Any`` so that the default type-checks against any field annotation.
     """
     return FieldOptions(name=name)
-
-
-_LABEL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 
 @dataclass(frozen=True)

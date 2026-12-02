@@ -17,7 +17,8 @@ from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from .model import Model
 from .records import Entity, Fact, Key, Ref, Role, Subject
 from .results import Version, WriteResult
-from .timeline import UNSET, Timeline, TimelineHandle
+from .splice import UNSET
+from .timeline import Timeline, TimelineHandle
 
 __all__ = [
     "FactBase", "open_driver", "TimelineHandle", "Timeline", "Model",

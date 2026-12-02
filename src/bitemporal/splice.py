@@ -35,6 +35,15 @@ OnGap = Literal["error", "skip"]
 """What a Patch does with valid time in its window that no version covers."""
 
 
+class _Unset:
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
+"""Patch value that clears an optional field (or empties a sequence field)."""
+
+
 @dataclass(frozen=True)
 class Replace:
     """The content over the window becomes ``content``."""
