@@ -104,19 +104,19 @@ class Timeline(Sequence[Version[F]]):
 @dataclass
 class _VersionValues:
     """Everything read about one version, gathered from the rows it came back in."""
-    attributes: defaultdict[str, set[Any]] = field(default_factory=lambda: defaultdict(set))  # by TypeQL label
-    players: defaultdict[str, set[Ref[Any]]] = field(default_factory=lambda: defaultdict(set))  # by field
+    attributes_by_label: defaultdict[str, set[Any]] = field(default_factory=lambda: defaultdict(set))
+    players_by_field: defaultdict[str, set[Ref[Any]]] = field(default_factory=lambda: defaultdict(set))
 
     def field_value(self, fact_field: FieldInfo) -> Any:
         if fact_field.is_role:
-            return stored_value(fact_field, sorted(self.players[fact_field.python_name], key=repr))
-        return stored_value(fact_field, sorted(self.attributes[fact_field.label]))
+            return stored_value(fact_field, sorted(self.players_by_field[fact_field.python_name], key=repr))
+        return stored_value(fact_field, sorted(self.attributes_by_label[fact_field.label]))
 
     def start(self, label: str) -> datetime:
-        return next(iter(self.attributes[label]))
+        return next(iter(self.attributes_by_label[label]))
 
     def end(self, label: str) -> datetime | None:
-        return next(iter(self.attributes[label]), None)
+        return next(iter(self.attributes_by_label[label]), None)
 
 
 class TimelineTransaction:
@@ -140,12 +140,12 @@ class TimelineTransaction:
             values = values_by_iid[row.get("v").get_iid()]
             attribute = row.get("a")
             if attribute is not None:
-                values.attributes[attribute.get_type().get_label()].add(
+                values.attributes_by_label[attribute.get_type().get_label()].add(
                     _driver.from_driver_value(attribute.get_value()))
             player = self._declared_player(row)
             if player is not None:
                 field_name, ref = player
-                values.players[field_name].add(ref)
+                values.players_by_field[field_name].add(ref)
         return [self._version(iid, values) for iid, values in values_by_iid.items()]
 
     def _declared_player(self, row: ConceptRow) -> tuple[str, Ref[Any]] | None:

@@ -136,11 +136,11 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
 
     closes: list[str] = []
     inserts: list[NewVersion] = []
-    unchanged: list[Interval] = []  # versions the change leaves as they are
+    left_unchanged: list[Interval] = []
     for version in overlapping:
         new_content = _content_after(change, version.content)
         if new_content is not None and dict(new_content) == dict(version.content):
-            unchanged.append(version.valid)
+            left_unchanged.append(version.valid)
             continue
         closes.append(version.iid)
         if version.valid.start < start:
@@ -150,7 +150,7 @@ def plan_splice(current: Sequence[StoredVersion], change: Change, window: Interv
         if isinstance(change, Patch) and new_content is not None:
             inserts.append(NewVersion(new_content, _clip(version.valid, window)))
     if isinstance(change, Replace):
-        inserts += [NewVersion(change.content, piece) for piece in _uncovered(window, unchanged)]
+        inserts += [NewVersion(change.content, piece) for piece in _uncovered(window, left_unchanged)]
 
     inserts.sort(key=lambda version: version.valid.start)
     return WritePlan(tuple(closes), tuple(inserts))
@@ -184,10 +184,10 @@ def _uncovered(window: Interval, covered: Sequence[Interval]) -> Iterator[Interv
         yield Interval(cursor, window.end)
 
 
-def _check_covered(overlapping: Sequence[StoredVersion], start: datetime, end: datetime | None) -> None:
-    """Raise GapError unless the versions cover ``[start, end)`` without a gap."""
+def _check_covered(versions_by_start: Sequence[StoredVersion], start: datetime, end: datetime | None) -> None:
+    """Raise GapError unless the (non-overlapping) versions cover ``[start, end)`` without a gap."""
     cursor: datetime | None = start
-    for version in overlapping:  # sorted, non-overlapping
+    for version in versions_by_start:
         assert cursor is not None
         if version.valid.start > cursor:
             raise GapError(f"no version holds over [{cursor.isoformat()}, {version.valid.start.isoformat()})")

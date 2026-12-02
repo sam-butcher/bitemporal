@@ -153,8 +153,9 @@ class _Record:
 
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
         super().__init_subclass__(**kwargs)
-        if _Record in cls.__bases__:
-            return  # Entity and Fact themselves
+        is_entity_or_fact_base = _Record in cls.__bases__
+        if is_entity_or_fact_base:
+            return
         cls.__label__ = label or class_label(cls.__name__)
         cls._fields_cache = None
         with contextlib.suppress(NameError):  # a forward reference; resolved on first use
