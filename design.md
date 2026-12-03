@@ -423,4 +423,5 @@ Testing: `_splice.py` and `_queries.py` are pure and get most of the tests (unit
 Performance is deliberately left until after the PoC. Things to look at then:
 - `get` relies on the no-overlap invariant: it reads every version that holds at `valid_at`, which is at most one, and raises `OverlapError` if it finds more.
 - `history`, `audit` and the per-write overlap check scan every version of a timeline. Long-lived, frequently corrected timelines need benchmarking.
+- `timelines()` reads every version of the fact type to find their identities, and `revisions()` with no bounds reads every version in the database.
 - How often conflict retries fire under realistic contention, once anchors exist (§4.4).

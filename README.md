@@ -35,6 +35,7 @@ fb.migrate()
 
 alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))
 acme = fb.insert(Company(name="Acme"))
+fb.update(Person(person_id="P-1001", full_name="Alex Smyth"))  # entities aren't temporal: overwritten in place
 
 emp = fb.timeline(Employment, employee=alex)
 emp.put(employer=acme, daily_rate=100.0, valid_from=utc(2026, 1, 1))
