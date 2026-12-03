@@ -3,9 +3,10 @@ define
   attribute valid-to,    value datetime-tz;
   attribute system-from, value datetime-tz;
   attribute system-to,   value datetime-tz;
+  attribute fact-id @abstract;
 
   relation bitemporal-fact @abstract,
-    relates subject @card(1..),
+    relates subject @card(0..),
     owns valid-from  @card(1..1),
     owns valid-to    @card(0..1),
     owns system-from @card(1..1),

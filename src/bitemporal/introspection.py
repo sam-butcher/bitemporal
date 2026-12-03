@@ -17,9 +17,9 @@ from functools import reduce
 from typing import Any
 
 from .errors import ModelError, SchemaMismatchError
-from .fields import BASE_FACT_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
+from .fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
 from .model import Model
-from .records import Entity, Fact, Key, Role, Subject
+from .records import Entity, Fact, FactId, Key, Role, Subject
 
 _VALUE_TYPES_BY_NAME = {name: value_type for value_type, name in VALUE_TYPES.items()}
 _CARDINALITIES_BY_ANNOTATION = {cardinality.typeql_annotation: cardinality for cardinality in Cardinality}
@@ -87,7 +87,7 @@ class _ClassBuilder:
             if clause[0] == "relates":
                 fields.add(*self._role_field(label, clause))
             elif clause[0] == "owns":
-                fields.add(clause[1], self._attribute_annotation(label, clause))
+                fields.add(clause[1], self._fact_attribute_annotation(label, clause))
             elif clause != ("sub", BASE_FACT_LABEL):
                 raise SchemaMismatchError(f"'{label}': unexpected '{' '.join(clause)}'")
         fact_type = _create_class(Fact, label, fields, {})
@@ -137,8 +137,19 @@ class _ClassBuilder:
             raise SchemaMismatchError(f"'{fact_label}': no entity type plays {role_type}")
         return reduce(operator.or_, players)
 
+    def _fact_attribute_annotation(self, owner: str, clause: tuple[str, ...]) -> Any:
+        """The annotation for ``owns <id> @card(1..1)``, where the attribute subtypes ``fact-id``, or else
+        for ``owns <attribute> @card(...)``."""
+        if not self._is_fact_id(clause[1]):
+            return self._attribute_annotation(owner, clause)
+        if clause[2:] != (Cardinality.ONE.typeql_annotation,):
+            raise SchemaMismatchError(f"'{owner}': unexpected '{' '.join(clause)}'")
+        return FactId[self._value_type(owner, clause[1])]  # type: ignore[misc]
+
     def _attribute_annotation(self, owner: str, clause: tuple[str, ...]) -> Any:
         """The annotation for ``owns <attribute> @card(...)``."""
+        if self._is_fact_id(clause[1]):
+            raise SchemaMismatchError(f"'{owner}' owns '{clause[1]}', a {FACT_ID_LABEL}, as an ordinary attribute")
         match clause:
             case ("owns", attribute, annotation) if annotation in _CARDINALITIES_BY_ANNOTATION:
                 return _with_cardinality(self._value_type(owner, attribute), _CARDINALITIES_BY_ANNOTATION[annotation])
@@ -150,10 +161,16 @@ class _ClassBuilder:
             return Key[self._value_type(owner, clause[1])]  # type: ignore[misc]
         return self._attribute_annotation(owner, clause)
 
+    def _is_fact_id(self, attribute: str) -> bool:
+        return ("sub", FACT_ID_LABEL) in self._definition(attribute, "attribute").clauses
+
     def _value_type(self, owner: str, attribute: str) -> type:
+        """The value type of a plain attribute: one whose only clauses are its value type, and
+        ``sub fact-id`` for an id."""
         definition = self._definition(attribute, "attribute")
-        match definition:
-            case Definition(annotations=(), clauses=(("value", name),)) if name in _VALUE_TYPES_BY_NAME:
+        value_clauses = [clause for clause in definition.clauses if clause != ("sub", FACT_ID_LABEL)]
+        match definition.annotations, value_clauses:
+            case (), [("value", name)] if name in _VALUE_TYPES_BY_NAME:
                 return _VALUE_TYPES_BY_NAME[name]
         raise SchemaMismatchError(f"'{owner}' owns '{attribute}', which isn't a plain attribute of a supported "
                                   f"value type: {', '.join(VALUE_TYPES.values())}")

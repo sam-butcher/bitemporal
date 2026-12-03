@@ -114,11 +114,11 @@ class FactBase:
 
     def _define_or_redefine_function(self, name: str) -> None:
         try:
-            self._run_schema_queries(define_function(name))
+            self._run_schema_queries(define_function(name, self.model))
         except TypeDBDriverException as e:
             if not _driver.has_code(e, _driver.FUNCTION_EXISTS):
                 raise
-            self._run_schema_queries(redefine_function(name))
+            self._run_schema_queries(redefine_function(name, self.model))
 
     def _run_schema_queries(self, *typeql: str) -> None:
         """Run the queries in one schema transaction and commit it."""

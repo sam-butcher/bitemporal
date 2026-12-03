@@ -34,22 +34,30 @@ RESERVED_FIELD_NAMES = frozenset({
 })
 TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
 BASE_FACT_LABEL = "bitemporal-fact"
+FACT_ID_LABEL = "fact-id"
 SUBJECT_ROLE = "subject"
 
 
 class FieldKind(Enum):
-    KEY = "key"
+    KEY = "Key"
     ATTRIBUTE = "attribute"
-    SUBJECT = "subject"
-    ROLE = "role"
+    SUBJECT = "Subject"
+    ROLE = "Role"
+    FACT_ID = "FactId"
 
     @property
     def is_role(self) -> bool:
         return self in (FieldKind.SUBJECT, FieldKind.ROLE)
 
     @property
+    def is_identity(self) -> bool:
+        """Whether the field identifies a fact's timeline."""
+        return self in (FieldKind.SUBJECT, FieldKind.FACT_ID)
+
+    @property
     def marker_name(self) -> str:
-        return self.value.title()
+        """The marker that declares a field of this kind: ``Key``, ``Subject``, ``Role`` or ``FactId``."""
+        return self.value
 
 
 class Cardinality(Enum):
@@ -181,8 +189,8 @@ def attribute_field(owner: type, name: str, parsed: ParsedAnnotation, field_path
     if parsed.element_type not in VALUE_TYPES:
         allowed = ", ".join(value_type.__name__ for value_type in VALUE_TYPES)
         raise ModelError(f"{field_path}: attribute type must be one of {allowed}, got {parsed.element_type!r}")
-    if parsed.kind is FieldKind.KEY and parsed.cardinality is not Cardinality.ONE:
-        raise ModelError(f"{field_path}: a Key can't be optional or a sequence")
+    if parsed.kind in (FieldKind.KEY, FieldKind.FACT_ID) and parsed.cardinality is not Cardinality.ONE:
+        raise ModelError(f"{field_path}: a {parsed.kind.marker_name} can't be optional or a sequence")
     return FieldInfo(name, declared_label(owner, name), parsed.kind, parsed.cardinality, owner,
                      value_type=parsed.element_type)
 

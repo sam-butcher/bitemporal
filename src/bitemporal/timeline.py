@@ -15,7 +15,7 @@ from ._context import Context
 from .errors import OverlapError
 from .interval import UNTIL_NEXT_CHANGE, UntilNextChange
 from .reading import read_versions
-from .records import FactT, Ref, TimelineKey
+from .records import FactT, TimelineKey
 from .results import Version, WriteResult
 from .splice import OnGap
 from .transaction import TimelineWriter, Transaction
@@ -105,7 +105,7 @@ class TimelineHandle(Generic[FactT]):
         return self._timeline.fact_type
 
     @property
-    def identity(self) -> dict[str, Ref[Any]]:
+    def identity(self) -> dict[str, Any]:
         return dict(self._timeline.identity)
 
     def __repr__(self) -> str:

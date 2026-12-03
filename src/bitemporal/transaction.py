@@ -15,7 +15,7 @@ from ._context import Context
 from .errors import InvalidFactError
 from .fields import Cardinality, FieldInfo
 from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
-from .records import Content, Fact, FactT, Ref, TimelineKey, coerce_content, referenced_entities
+from .records import Content, Fact, FactT, TimelineKey, coerce_content, referenced_entities
 from .results import WriteResult
 from .splice import Change, OnGap, Patch, Replace, Retract, values_written
 from .values import optional_utc_instant, utc_instant
@@ -124,7 +124,7 @@ class TimelineWriter(Generic[FactT]):
         return self._timeline.fact_type
 
     @property
-    def identity(self) -> dict[str, Ref[Any]]:
+    def identity(self) -> dict[str, Any]:
         return dict(self._timeline.identity)
 
     def __repr__(self) -> str:

@@ -21,7 +21,7 @@ def fb(fact_base, clock):
 
 def test_classes_built_from_the_schema_define_the_same_schema(fb, clock):
     adopted = FactBase(fb.driver, fb.database, [], clock=clock)
-    for label in ("employment", "membership", "reading"):
+    for label in ("employment", "membership", "reading", "trade"):
         Fact.from_schema(adopted, label)
     assert defined_types(adopted) == defined_types(fb)
 

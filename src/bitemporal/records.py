@@ -71,6 +71,10 @@ T = TypeVar("T")
 Key = Annotated[T, FieldKind.KEY]
 """``Key[T]``: the entity's ``@key`` attribute. Entities only."""
 
+FactId = Annotated[T, FieldKind.FACT_ID]
+"""``FactId[T]``: an id that identifies the fact's timeline, for facts that no combination of role players
+identifies. Facts only, in place of ``Subject`` roles. Every version of the timeline has the same id."""
+
 Subject = Annotated[Ref[EntityT], FieldKind.SUBJECT]
 """``Subject[E]``: a role that identifies the fact's timeline. Facts only. Its value is a ``Ref[E]``."""
 
@@ -96,7 +100,7 @@ def _entity_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     field_path = f"{owner.__name__}.{name}"
     check_name(owner, name)
     parsed = parse_annotation(annotation, field_path)
-    if parsed.kind.is_role:
+    if parsed.kind not in (FieldKind.KEY, FieldKind.ATTRIBUTE):
         raise ModelError(f"{field_path}: {parsed.kind.marker_name}[...] belongs on a Fact, not an Entity")
     return attribute_field(owner, name, parsed, field_path)
 
@@ -106,7 +110,7 @@ def _fact_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     check_name(owner, name)
     parsed = parse_annotation(annotation, field_path)
     if parsed.kind is FieldKind.KEY:
-        raise ModelError(f"{field_path}: facts can't have a Key; identity comes from Subject roles")
+        raise ModelError(f"{field_path}: facts can't have a Key; identity comes from Subject roles or a FactId")
     if parsed.kind.is_role:
         return _role_field(owner, name, parsed, field_path)
     return attribute_field(owner, name, parsed, field_path)
@@ -297,6 +301,23 @@ class Entity(_Record):
 FactT = TypeVar("FactT", bound="Fact")
 
 
+def _check_identity(fact_type: type, fields: dict[str, FieldInfo]) -> None:
+    """A fact is identified by Subject roles, or by one FactId and no Subjects. A FactId fact needs a role
+    that is always filled: TypeDB doesn't keep a relation with no role players."""
+    kinds = [field.kind for field in fields.values()]
+    fact_ids = kinds.count(FieldKind.FACT_ID)
+    if fact_ids == 0 and FieldKind.SUBJECT not in kinds:
+        raise ModelError(f"{fact_type.__name__}: a fact needs Subject[...] roles or a FactId[...] to identify it")
+    if fact_ids > 1:
+        raise ModelError(f"{fact_type.__name__}: a fact can have only one FactId")
+    if fact_ids and FieldKind.SUBJECT in kinds:
+        raise ModelError(f"{fact_type.__name__}: a fact is identified by Subject roles or by a FactId, not both")
+    if fact_ids and not any(field.kind is FieldKind.ROLE and field.cardinality is Cardinality.ONE
+                            for field in fields.values()):
+        raise ModelError(f"{fact_type.__name__}: a FactId fact needs a required Role[...]; TypeDB doesn't keep a "
+                         f"relation with no role players")
+
+
 class Fact(_Record):
     """Base class for bitemporal facts. Each concrete subclass becomes a subtype of ``bitemporal-fact``."""
 
@@ -318,28 +339,27 @@ class Fact(_Record):
     @classmethod
     def _collect_fields(cls) -> dict[str, FieldInfo]:
         fields = {name: _fact_field(cls, name, annotation) for name, annotation in own_annotations(cls).items()}
-        if not any(field.kind is FieldKind.SUBJECT for field in fields.values()):
-            raise ModelError(f"{cls.__name__}: a fact needs at least one Subject[...] role to identify it")
+        _check_identity(cls, fields)
         check_labels_unique(cls, fields)
         return fields
 
     @classmethod
     def identity_fields(cls) -> dict[str, FieldInfo]:
-        """The fields that identify a timeline: its subjects."""
-        return {name: field for name, field in cls.fields().items() if field.kind is FieldKind.SUBJECT}
+        """The fields that identify a timeline: its subjects, or its FactId."""
+        return {name: field for name, field in cls.fields().items() if field.kind.is_identity}
 
     @classmethod
     def content_fields(cls) -> dict[str, FieldInfo]:
-        return {name: field for name, field in cls.fields().items() if field.kind is not FieldKind.SUBJECT}
+        return {name: field for name, field in cls.fields().items() if not field.kind.is_identity}
 
-    def identity(self) -> dict[str, Ref[Any]]:
+    def identity(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in type(self).identity_fields()}
 
     def content(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in type(self).content_fields()}
 
 
-Identity = Mapping[str, Ref[Any]]
+Identity = Mapping[str, Any]
 """What identifies a timeline: its identity fields' values, by field name."""
 
 Content = Mapping[str, Any]
@@ -374,7 +394,7 @@ def referenced_entities(fact_type: type[Fact], content: Content) -> list[Ref[Any
     return refs
 
 
-def coerce_identity(fact_type: type[Fact], identity: Mapping[str, Any]) -> dict[str, Ref[Any]]:
+def coerce_identity(fact_type: type[Fact], identity: Mapping[str, Any]) -> dict[str, Any]:
     """Validate what identifies one timeline: a value for each identity field, and nothing else."""
     expected = fact_type.identity_fields()
     if set(identity) != set(expected):

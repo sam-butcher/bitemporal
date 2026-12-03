@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from importlib.resources import files
 
-from .fields import VALUE_TYPES, FieldKind
+from .fields import FACT_ID_LABEL, VALUE_TYPES, FieldKind
 from .model import Model
 from .records import Entity, Fact
 
@@ -19,12 +19,38 @@ def base_schema() -> str:
     return _tql("base")
 
 
-def define_function(name: str) -> str:
-    return "define\n" + _tql(name)
+SAME_TIMELINE = {
+    FieldKind.SUBJECT: ("{ $a links (subject: $s); $b links (subject: $s); "
+                        "not { $a links (subject: $x); not { $b links (subject: $x); }; }; }"),
+    FieldKind.FACT_ID: "{ $a has fact-id $id; $b has fact-id $id; }",
+}
+"""When two versions of a fact type belong to one timeline, for each way a fact can be identified."""
 
 
-def redefine_function(name: str) -> str:
-    return "redefine\n" + _tql(name)
+def define_function(name: str, model: Model) -> str:
+    return "define\n" + _function(name, model)
+
+
+def redefine_function(name: str, model: Model) -> str:
+    return "redefine\n" + _function(name, model)
+
+
+def _function(name: str, model: Model) -> str:
+    """A function's definition. In ``overlapping-current-facts``, ``SAME_TIMELINE`` becomes the condition
+    that two versions belong to one timeline: they have the same subjects, or the same FactId. Only the
+    ways the model's facts are identified are included: TypeDB rejects a branch that no type can match."""
+    text = _tql(name)
+    if "SAME_TIMELINE" not in text:
+        return text
+    used = {_identified_by(fact) for fact in model.facts.values()} or {FieldKind.SUBJECT}
+    branches = [condition for kind, condition in SAME_TIMELINE.items() if kind in used]
+    return text.replace("SAME_TIMELINE", " or ".join(branches))
+
+
+def _identified_by(fact_type: type[Fact]) -> FieldKind:
+    """``FACT_ID`` for a fact identified by a FactId, ``SUBJECT`` for one identified by its subjects."""
+    kinds = {field.kind for field in fact_type.identity_fields().values()}
+    return FieldKind.FACT_ID if FieldKind.FACT_ID in kinds else FieldKind.SUBJECT
 
 
 def _plays(model: Model) -> dict[type[Entity], list[str]]:
@@ -75,9 +101,14 @@ def _fact_definition(fact: type[Fact]) -> str:
     return ",\n    ".join(clauses) + ";"
 
 
+def _attribute_definition(label: str, value_type: type, is_fact_id: bool) -> str:
+    supertype = f" sub {FACT_ID_LABEL}" if is_fact_id else ""
+    return f"attribute {label}{supertype}, value {VALUE_TYPES[value_type]};"
+
+
 def domain_schema(model: Model) -> str:
     """The ``define`` for the model's own attribute, entity and fact types."""
-    attributes = "\n  ".join(f"attribute {label}, value {VALUE_TYPES[value_type]};"
+    attributes = "\n  ".join(_attribute_definition(label, value_type, label in model.fact_id_labels)
                               for label, value_type in sorted(model.attributes.items()))
     plays = _plays(model)
     blocks = [attributes] if attributes else []
@@ -88,4 +119,4 @@ def domain_schema(model: Model) -> str:
 
 def full_schema(model: Model) -> str:
     """Everything the library defines, as one readable TypeQL document."""
-    return "\n".join([base_schema(), domain_schema(model), *(define_function(name) for name in FUNCTION_NAMES)])
+    return "\n".join([base_schema(), domain_schema(model), *(define_function(name, model) for name in FUNCTION_NAMES)])

@@ -14,6 +14,7 @@ from bitemporal import (
     EntityNotFoundError,
     Fact,
     FactBase,
+    FactId,
     Field,
     GapError,
     InvalidFactError,
@@ -80,7 +81,13 @@ class Reading(Fact):  # every value type, and multi-valued fields
     sponsors: Sequence[Role[Company]]
 
 
-MODEL = [Employment, Membership, Reading, Company, Charity]
+class Trade(Fact):  # identified by an id: one buyer makes many trades
+    trade_id: FactId[str]
+    buyer: Role[Person]
+    price: float
+
+
+MODEL = [Employment, Membership, Reading, Trade, Company, Charity]
 
 
 @pytest.fixture
@@ -179,6 +186,32 @@ def test_sequence_fields(fb, clock):
     reading.patch(tags=Remove("b"), sponsors=Add(globex), valid_from=utc(2026, 3, 1))
     assert [(v.tags, v.sponsors) for v in reading.history()] == [
         (("a", "b"), (acme,)), (("a", "b", "c"), ()), (("a", "c"), (globex,))]
+
+
+def test_a_fact_id_identifies_a_timeline(fb, clock):
+    alex = fb.insert(Person(person_id="P-1", full_name="Alex"))
+    fb.timeline(Trade, trade_id="T-1").put(buyer=alex, price=10, valid_from=utc(2026, 1, 1))
+    fb.timeline(Trade, trade_id="T-2").put(buyer=alex, price=20, valid_from=utc(2026, 1, 1))
+    clock.advance(timedelta(hours=1))
+    fb.timeline(Trade, trade_id="T-1").patch(price=11, valid_from=utc(2026, 2, 1))
+    assert [v.price for v in fb.timeline(Trade, trade_id="T-1").history()] == [10.0, 11.0]
+    assert [v.trade_id for v in fb.find(Trade, buyer=alex, valid_at=utc(2026, 3, 1))] == ["T-1", "T-2"]
+    with pytest.raises(InvalidFactError, match="identify the timeline"):
+        fb.timeline(Trade, trade_id="T-1").patch(trade_id="T-3", valid_from=utc(2026, 3, 1))
+
+
+def test_the_overlap_checks_match_versions_by_fact_id(fb, clock):
+    alex = fb.insert(Person(person_id="P-1", full_name="Alex"))
+    trade = fb.timeline(Trade, trade_id="T-1")
+    trade.put(buyer=alex, price=10, valid_from=utc(2026, 1, 1))
+    fb.query("""
+        match $p isa person, has person-id "P-1";
+        insert $t isa trade, links (buyer: $p), has trade-id "T-1", has price 99.0,
+          has valid-from 2026-03-01T00:00:00Z, has system-from 2026-01-01T10:00:00Z;""", mode="write")
+    assert [(v.invariant.name, v.fact_type) for v in fb.check()] == [("OVERLAP", "trade")]
+    clock.advance(timedelta(hours=2))
+    with pytest.raises(OverlapError):
+        trade.patch(price=12, valid_from=utc(2026, 1, 1), valid_to=utc(2026, 2, 1))
 
 
 def test_times_must_be_aware_datetimes(fb):

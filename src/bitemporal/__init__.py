@@ -20,14 +20,14 @@ from .fields import Field
 from .filters import F
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from .model import Model
-from .records import Entity, Fact, Key, Ref, Role, Subject
+from .records import Entity, Fact, FactId, Key, Ref, Role, Subject
 from .results import Revision, Version, WriteResult
 from .timeline import Timeline, TimelineHandle
 from .transaction import UNSET, TimelineWriter, Transaction
 
 __all__ = [
     "FactBase", "open_driver", "Snapshot", "Model",
-    "Entity", "Fact", "Key", "Subject", "Role", "Field", "Ref",
+    "Entity", "Fact", "Key", "Subject", "Role", "FactId", "Field", "Ref",
     "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
     "Add", "Remove",
     "Version", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant",

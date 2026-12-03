@@ -4,14 +4,15 @@ from decimal import Decimal
 
 import pytest
 
-from bitemporal import Entity, Fact, Field, Key, Model, Role, Subject
+from bitemporal import Entity, Fact, FactId, Field, Key, Model, Role, Subject
 from bitemporal._driver import _error_codes
+from bitemporal.fields import FieldKind
 from bitemporal.queries import (
     literal,
     timeline_pattern,
 )
 from bitemporal.records import TimelineKey
-from bitemporal.schema import domain_schema
+from bitemporal.schema import SAME_TIMELINE, define_function, domain_schema
 
 
 class Person(Entity):
@@ -138,3 +139,23 @@ def test_field_name_overrides_the_typeql_label():
     assert timeline_pattern(TimelineKey(Contract, {"worker": Worker.ref("W-1")})) == (
         '$f isa! contract, links (contractor: $s0);\n'
         '  $s0 isa worker, has staff-number "W-1";')
+
+
+class Trade(Fact):
+    trade_id: FactId[str]
+    buyer: Role[Person]
+
+
+def test_a_fact_id_subtypes_the_abstract_fact_id_attribute():
+    assert "attribute trade-id sub fact-id, value string;" in domain_schema(Model([Trade]))
+    assert timeline_pattern(TimelineKey(Trade, {"trade_id": "T-1"})) == '$f isa! trade, has trade-id "T-1";'
+
+
+def test_the_overlap_function_matches_timelines_in_only_the_ways_the_model_identifies_them():
+    def same_timeline(*fact_types):
+        function = define_function("overlapping-current-facts", Model(fact_types))
+        return [kind for kind, condition in SAME_TIMELINE.items() if condition in function]
+
+    assert same_timeline(Employment) == [FieldKind.SUBJECT]
+    assert same_timeline(Trade) == [FieldKind.FACT_ID]
+    assert same_timeline(Employment, Trade) == [FieldKind.SUBJECT, FieldKind.FACT_ID]

@@ -67,8 +67,9 @@ Generated schema for the example, which is exactly blog post 2:
 ```typeql
 define
   attribute valid-from, value datetime-tz;  # ... and the other three timestamps
+  attribute fact-id @abstract;              # each FactId attribute subtypes this
   relation bitemporal-fact @abstract,
-    relates subject @card(1..),
+    relates subject @card(0..),             # FactId facts have no subjects
     owns valid-from @card(1..1), owns valid-to @card(0..1),
     owns system-from @card(1..1), owns system-to @card(0..1);
 
@@ -80,15 +81,17 @@ define
   ...
   fun holds-as-of(...) -> boolean: ...   # generic, written once against bitemporal-fact
   fun holds-at(...) -> boolean: ...
-  fun overlapping-current-facts() -> { bitemporal-fact, bitemporal-fact }: ...
+  fun overlapping-current-facts() -> { bitemporal-fact, bitemporal-fact }: ...  # generated: see below
 ```
 
 Model-definition validation, done when the class is created:
-- A fact has at least one `Subject` or exactly one `FactId`.
+- A fact has at least one `Subject`, or exactly one `FactId` and no `Subject`. A `FactId` fact also needs a required `Role`, because TypeDB doesn't keep a relation with no role players.
 - Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with `typeql_label`, `is_abstract` and `tql`, which are class attributes of every entity or fact.
 - Every entity that a fact refers to has a `Key`. The library needs a stable handle to address an entity from Python.
 
-**`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
+**`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Each one subtypes the abstract `fact-id`, so the generic overlap function can match a timeline's versions by id without knowing the fact type, and a `FactId` label can't also be an ordinary attribute anywhere in the model. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
+
+**The overlap function is generated.** `overlapping-current-facts` treats two versions as one timeline when they have the same subjects or the same `fact-id`. TypeDB rejects a function with a branch that no type in the schema can match, so the function includes only the branches the model's facts use, and `migrate()` redefines it when that changes.
 
 **Only what's declared bitemporal is bitemporal.** **Decision:** entity attributes such as `Person.full_name` are ordinary TypeDB attributes. They are overwritten in place and have no history. A value only gets valid time and system time if it is declared as part of a `Fact`, in the way that post 1 turns a salary into a fact. The `Temporal[...]` sugar planned for Later (§8) is still an explicit opt-in. It generates that fact type for you.
 
@@ -357,7 +360,7 @@ Raw writes (§5.6) can break the rows the schema can't express. `fb.check()` (al
 bitemporal/
   fields.py       Field; field kinds and cardinalities; naming rules; annotation parsing
   values.py       checking and normalising scalar values (types, time zones, finiteness)
-  records.py      Ref, the Key, Subject and Role markers, Entity, Fact (immutable, on a shared base), FactId (v0.3); validating subjects and content
+  records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
   model.py        Model: the entity and fact types one fact base manages
   schema.py       TypeQL define generation, migrate/diff (v0.3)
   introspection.py  building classes from a database's schema: from_schema (v0.2)

@@ -14,7 +14,7 @@ from . import _driver
 from .clock import Clock
 from .introspection import types_from_schema
 from .model import Model
-from .records import Fact, TimelineKey, coerce_identity
+from .records import Fact, TimelineKey, coerce_identity, referenced_entities
 from .values import utc_instant
 
 
@@ -41,10 +41,10 @@ class Context:
     def timeline_key(self, fact_type: type[Fact] | str, identity: Mapping[str, Any]) -> TimelineKey[Any]:
         """Identify a timeline of one of the model's fact types, checking its identity."""
         fact_class = self.fact_type(fact_type)
-        refs = coerce_identity(fact_class, identity)
-        for ref in refs.values():
+        values = coerce_identity(fact_class, identity)
+        for ref in referenced_entities(fact_class, values):
             self.model.check_entity(ref.type)
-        return TimelineKey(fact_class, refs)
+        return TimelineKey(fact_class, values)
 
     def now(self) -> datetime:
         return utc_instant(self.clock.now(), "the clock's time")

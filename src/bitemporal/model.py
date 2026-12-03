@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from .errors import ModelError
-from .fields import BASE_FACT_LABEL, SUBJECT_ROLE, TIMESTAMP_LABELS
+from .fields import BASE_FACT_LABEL, FACT_ID_LABEL, SUBJECT_ROLE, TIMESTAMP_LABELS, FieldKind
 from .records import Entity, Fact
 
 
@@ -23,13 +23,14 @@ class Model:
         for record_type in _with_related_types(types):
             self._register(record_type)
         self.attributes = self._attribute_value_types()
+        self.fact_id_labels = self._fact_id_labels()
 
     def _register(self, record_type: type[Entity] | type[Fact]) -> None:
         label = record_type.typeql_label
         other = self.entities.get(label) or self.facts.get(label)
         if other is not None and other is not record_type:
             raise ModelError(f"{record_type.__name__} and {other.__name__} both use the TypeQL label '{label}'")
-        if label in TIMESTAMP_LABELS or label in (BASE_FACT_LABEL, SUBJECT_ROLE):
+        if label in TIMESTAMP_LABELS or label in (BASE_FACT_LABEL, SUBJECT_ROLE, FACT_ID_LABEL):
             raise ModelError(f"{record_type.__name__}: the label '{label}' is reserved")
         if issubclass(record_type, Fact):
             self.facts[label] = record_type
@@ -46,7 +47,7 @@ class Model:
                 if field.is_role:
                     continue
                 assert field.value_type is not None
-                if field.label in TIMESTAMP_LABELS:
+                if field.label in TIMESTAMP_LABELS or field.label == FACT_ID_LABEL:
                     raise ModelError(f"{record_type.__name__}.{field.python_name}: '{field.label}' is reserved")
                 known = value_types.setdefault(field.label, field.value_type)
                 first_owner.setdefault(field.label, record_type.__name__)
@@ -55,6 +56,21 @@ class Model:
                         f"attribute '{field.label}' is {known.__name__} in {first_owner[field.label]} but "
                         f"{field.value_type.__name__} in {record_type.__name__}; TypeQL attribute types are global")
         return value_types
+
+    def _fact_id_labels(self) -> frozenset[str]:
+        """The labels of FactId attributes. Each subtypes ``fact-id``, which the overlap check matches on to
+        find a timeline's versions, so none can also be an ordinary attribute."""
+        fact_ids: set[str] = set()
+        other_uses: dict[str, str] = {}
+        for record_type in [*self.entities.values(), *self.facts.values()]:
+            for field in record_type.fields().values():
+                if field.kind is FieldKind.FACT_ID:
+                    fact_ids.add(field.label)
+                elif not field.is_role:
+                    other_uses.setdefault(field.label, f"{record_type.__name__}.{field.python_name}")
+        for label in sorted(fact_ids & other_uses.keys()):
+            raise ModelError(f"attribute '{label}' is a FactId, so it can't also be {other_uses[label]}")
+        return frozenset(fact_ids)
 
     def with_types(self, types: Iterable[type]) -> Model:
         """This model with more types in it."""

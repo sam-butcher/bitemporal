@@ -4,7 +4,21 @@ from decimal import Decimal
 
 import pytest
 
-from bitemporal import Add, Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Remove, Role, Subject
+from bitemporal import (
+    Add,
+    Entity,
+    Fact,
+    FactId,
+    Field,
+    InvalidFactError,
+    Key,
+    Model,
+    ModelError,
+    Ref,
+    Remove,
+    Role,
+    Subject,
+)
 from bitemporal.fields import Cardinality, FieldKind, class_label
 from bitemporal.records import coerce_content, coerce_identity
 
@@ -147,7 +161,12 @@ def test_coerce_identity_and_content():
 
 
 @pytest.mark.parametrize("body, message", [
-    ("class X(Fact):\n    amount: float", "at least one Subject"),
+    ("class X(Fact):\n    amount: float", r"Subject\[...\] roles or a FactId"),
+    ("class X(Fact):\n    a: FactId[str]\n    b: FactId[str]\n    p: Role[Person]", "only one FactId"),
+    ("class X(Fact):\n    a: FactId[str]\n    who: Subject[Person]", "not both"),
+    ("class X(Fact):\n    a: FactId[str]\n    p: Role[Person] | None", "needs a required Role"),
+    ("class X(Fact):\n    a: FactId[str] | None\n    p: Role[Person]", "can't be optional"),
+    ("class X(Entity):\n    a: Key[str]\n    b: FactId[str]", "belongs on a Fact"),
     ("class X(Fact):\n    who: Subject[Person]\n    valid_from: str", "reserved"),
     ("class X(Fact):\n    who: Subject[Person]\n    id: Key[str]", "can't have a Key"),
     ("class X(Fact):\n    who: Subject[Person] | None", "exactly one entity"),
@@ -189,6 +208,19 @@ def test_model_rejects_attribute_type_conflicts():
 
     with pytest.raises(ModelError, match="TypeQL attribute types are global"):
         Model([A, B])
+
+
+def test_a_fact_id_label_cannot_also_be_ordinary_content():
+    class Trade(Fact):
+        trade_id: FactId[str]
+        buyer: Role[Person]
+
+    class Settlement(Fact):
+        payer: Subject[Person]
+        trade_id: str
+
+    with pytest.raises(ModelError, match="'trade-id' is a FactId"):
+        Model([Trade, Settlement])
 
 
 def test_model_rejects_label_clashes():
