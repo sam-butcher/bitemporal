@@ -15,7 +15,7 @@ from typedb.driver import ConceptRow, Transaction, TransactionType
 from . import _driver, _queries
 from ._context import Context
 from ._errors import EntityNotFoundError
-from ._fields import Cardinality, FieldInfo
+from ._fields import SYSTEM_FROM, SYSTEM_TO, VALID_FROM, VALID_TO, Cardinality, FieldInfo
 from ._interval import Interval
 from ._model import Model
 from ._records import Entity, Fact, FactT, Ref
@@ -134,5 +134,5 @@ def _roles_by_label(fact_type: type[Fact]) -> dict[str, FieldInfo]:
 def _build_version(fact_type: type[FactT], iid: str, values: _VersionValues) -> Version[FactT]:
     content = {name: values.field_value(fact_field) for name, fact_field in fact_type.fields().items()}
     return Version(fact_type(**content),
-                   Interval(values.start("valid-from"), values.end("valid-to")),
-                   Interval(values.start("system-from"), values.end("system-to")), iid)
+                   Interval(values.start(VALID_FROM), values.end(VALID_TO)),
+                   Interval(values.start(SYSTEM_FROM), values.end(SYSTEM_TO)), iid)

@@ -31,7 +31,8 @@ KEYWORD_ARGUMENT_NAMES = frozenset({
     "valid_from", "valid_to", "system_from", "system_to", "valid_at", "known_at", "on_gap",
 })
 """Keyword arguments of the public API that sit beside field names, so no field can use them."""
-TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
+VALID_FROM, VALID_TO, SYSTEM_FROM, SYSTEM_TO = "valid-from", "valid-to", "system-from", "system-to"
+TIMESTAMP_LABELS = (VALID_FROM, VALID_TO, SYSTEM_FROM, SYSTEM_TO)
 BASE_FACT_LABEL = "bitemporal-fact"
 FACT_ID_LABEL = "fact-id"
 SUBJECT_ROLE = "subject"

@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from ._fields import Cardinality, FieldInfo
+from ._fields import BASE_FACT_LABEL, SYSTEM_FROM, SYSTEM_TO, VALID_FROM, VALID_TO, Cardinality, FieldInfo
 
 if TYPE_CHECKING:
     from ._filters import ResolvedComparison
@@ -96,14 +96,14 @@ def timeline_pattern(timeline: TimelineKey[Any]) -> str:
 
 def current_pattern() -> str:
     """The version is still believed: it has no system end."""
-    return f"not {{ {VERSION} has system-to $system-to; }};"
+    return f"not {{ {VERSION} has {SYSTEM_TO} $system-to; }};"
 
 
 def believed_at_pattern(known_at: datetime) -> str:
     """The version was believed at system time ``known_at``."""
     known = literal(known_at)
-    return (f"{VERSION} has system-from $system-from; $system-from <= {known}; "
-            f"not {{ {VERSION} has system-to $system-to; $system-to <= {known}; }};")
+    return (f"{VERSION} has {SYSTEM_FROM} $system-from; $system-from <= {known}; "
+            f"not {{ {VERSION} has {SYSTEM_TO} $system-to; $system-to <= {known}; }};")
 
 
 def holds_at_pattern(valid_at: datetime, variable: str = VERSION) -> str:
@@ -153,7 +153,7 @@ def involves_entity_pattern(ref: Ref[Any]) -> str:
 def recorded_at_pattern(at: datetime) -> str:
     """The version was opened or closed at exactly system time ``at``."""
     at_literal = literal(at)
-    return f"{{ {VERSION} has system-from {at_literal}; }} or {{ {VERSION} has system-to {at_literal}; }};"
+    return f"{{ {VERSION} has {SYSTEM_FROM} {at_literal}; }} or {{ {VERSION} has {SYSTEM_TO} {at_literal}; }};"
 
 
 def read_versions_query(fact_type: type[Fact], filter_patterns: Sequence[str],
@@ -186,7 +186,7 @@ def _any_of_types(variable: str, labels: Sequence[str]) -> str:
 def latest_system_time_query(timeline: TimelineKey[Any]) -> str:
     """One row with ``$latest``, the latest ``system-from`` or ``system-to`` on any version of the timeline."""
     return (f"match\n  {timeline_pattern(timeline)}\n"
-            f"  {{ {VERSION} has system-from $time; }} or {{ {VERSION} has system-to $time; }};\n"
+            f"  {{ {VERSION} has {SYSTEM_FROM} $time; }} or {{ {VERSION} has {SYSTEM_TO} $time; }};\n"
             f"reduce $latest = max($time);")
 
 
@@ -207,7 +207,7 @@ def overlapping_current_versions_query() -> str:
 
 def empty_interval_query(start_label: str, end_label: str) -> str:
     """Rows of ``$f`` and its ``$type``, for each version whose ``end_label`` is not after its ``start_label``."""
-    return (f"match\n  {VERSION} isa! $type; $type sub bitemporal-fact;\n"
+    return (f"match\n  {VERSION} isa! $type; $type sub {BASE_FACT_LABEL};\n"
             f"  {VERSION} has {start_label} $start, has {end_label} $end; $end <= $start;\n"
             f"select {VERSION}, $type;")
 
@@ -236,10 +236,10 @@ def _new_version_statement(variable: str, timeline: TimelineKey[Any], version: N
                 links.append(f"{field.label}: {entities.variable_for(value)}")
             else:
                 ownerships.append(f"has {field.label} {literal(value, field.value_type)}")
-    ownerships.append(f"has valid-from {literal(version.valid.start)}")
+    ownerships.append(f"has {VALID_FROM} {literal(version.valid.start)}")
     if version.valid.end is not None:
-        ownerships.append(f"has valid-to {literal(version.valid.end)}")
-    ownerships.append(f"has system-from {literal(system_from)}")
+        ownerships.append(f"has {VALID_TO} {literal(version.valid.end)}")
+    ownerships.append(f"has {SYSTEM_FROM} {literal(system_from)}")
     head = f"{variable} isa {timeline.fact_type.typeql_label}, links ({', '.join(links)})"
     return head + ",\n    " + ",\n    ".join(ownerships) + ";"
 
@@ -259,7 +259,7 @@ def splice_query(timeline: TimelineKey[Any], close_iids: Sequence[str], new_vers
     stages = ["match\n  " + "\n  ".join(matches)] if matches else []
     if close_iids:
         stages.append("update\n  " + "\n  ".join(
-            f"$c{i} has system-to {literal(system_time)};" for i in range(len(close_iids))))
+            f"$c{i} has {SYSTEM_TO} {literal(system_time)};" for i in range(len(close_iids))))
     if inserts:
         stages.append("insert\n  " + "\n  ".join(inserts))
     return "\n".join(stages), list(entities.by_ref)

@@ -11,7 +11,7 @@ from enum import Enum
 from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver, _queries
-from ._fields import BASE_FACT_LABEL
+from ._fields import BASE_FACT_LABEL, SYSTEM_FROM, SYSTEM_TO, VALID_FROM, VALID_TO
 from ._schema import OVERLAP_FUNCTION
 from ._schema.definitions import parse_schema
 
@@ -41,8 +41,8 @@ def check_database(driver: Driver, database: str) -> list[Violation]:
         return []
     with _driver.transaction(driver, database, TransactionType.READ) as tx:
         return [*(_overlaps(tx) if OVERLAP_FUNCTION in schema.functions else []),
-                *_empty_intervals(tx, Invariant.SYSTEM_INTERVAL, "system-from", "system-to"),
-                *_empty_intervals(tx, Invariant.VALID_INTERVAL, "valid-from", "valid-to")]
+                *_empty_intervals(tx, Invariant.SYSTEM_INTERVAL, SYSTEM_FROM, SYSTEM_TO),
+                *_empty_intervals(tx, Invariant.VALID_INTERVAL, VALID_FROM, VALID_TO)]
 
 
 def _overlaps(tx: Transaction) -> list[Violation]:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from importlib.resources import files
 
-from .._fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
+from .._fields import BASE_FACT_LABEL, FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
 from .._model import AttributeType, Model
 from .._records import Entity, Fact
 from .definitions import Definition, SchemaDefinitions, parse_schema
@@ -99,7 +99,7 @@ def _entity_definition(entity: type[Entity], plays: list[str]) -> str:
 
 
 def _fact_definition(fact: type[Fact]) -> str:
-    clauses = [f"relation {fact.typeql_label} sub bitemporal-fact"]
+    clauses = [f"relation {fact.typeql_label} sub {BASE_FACT_LABEL}"]
     for field in fact.fields().values():
         if field.kind is FieldKind.SUBJECT:
             clauses.append(f"relates {field.label} as subject {field.cardinality.typeql_annotation}")
