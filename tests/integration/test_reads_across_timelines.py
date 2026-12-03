@@ -4,9 +4,11 @@ The blog post answers its headline questions with raw TypeQL; here the same answ
 ``find``, ``snapshot``, ``diff``, ``changes``, ``revisions`` and ``facts_about``.
 """
 
+from datetime import datetime
+
 import pytest
 
-from bitemporal import F, InvalidFactError
+from bitemporal import F, Interval, InvalidFactError
 
 from .conftest import utc
 from .test_blog_post_2 import Company, Employment, Person
@@ -54,6 +56,26 @@ def test_find_by_subject_and_by_comparison(scenario):
     in_band = (F.daily_rate >= 250) & (F.daily_rate < 300)
     assert summary(fb.find(Employment, valid_at=MAR_25, where=in_band)) == [("P-1001", "Globex", 250.0)]
 
+
+
+def test_find_over_a_valid_interval(scenario):
+    fb, _, _, acme, _ = scenario
+    february = Interval(utc(2026, 2, 1), utc(2026, 3, 1))
+    assert summary(fb.find(Employment, employer=acme, valid_during=february)) == [
+        ("P-1001", "Acme", 100.0), ("P-1001", "Acme", 211.0), ("P-1002", "Acme", 300.0)]
+    # Alex's 211 version ends on 1 March, so it doesn't overlap March: intervals are half-open.
+    assert summary(fb.find(Employment, valid_during=Interval(utc(2026, 3, 1), utc(2026, 4, 1)))) == [
+        ("P-1001", "Globex", 250.0), ("P-1002", "Acme", 300.0)]
+    from_september = Interval(utc(2026, 9, 1))
+    assert summary(fb.find(Employment, valid_during=from_september)) == [("P-1002", "Acme", 300.0)]
+    assert summary(fb.find(Employment, valid_during=from_september, known_at=PAYROLL_RUN)) == [
+        ("P-1001", "Acme", 211.0), ("P-1002", "Acme", 300.0)]  # before the move and the resignation
+    with pytest.raises(InvalidFactError, match="exactly one of valid_at and valid_during"):
+        fb.find(Employment, valid_at=MAR_25, valid_during=february)
+    with pytest.raises(InvalidFactError, match="exactly one"):
+        fb.find(Employment)
+    with pytest.raises(InvalidFactError, match=r"valid_during\.start must be a timezone-aware datetime"):
+        fb.find(Employment, valid_during=Interval(datetime(2026, 1, 1)))
 
 def test_a_raw_match_pattern_cannot_collide_with_the_librarys_variables(scenario):
     fb, alex, *_ = scenario

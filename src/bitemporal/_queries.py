@@ -16,6 +16,7 @@ from ._fields import BASE_FACT_LABEL, SYSTEM_FROM, SYSTEM_TO, VALID_FROM, VALID_
 
 if TYPE_CHECKING:
     from ._filters import ResolvedComparison
+    from ._interval import Interval
     from ._records import Entity, Fact, Ref, TimelineKey
     from ._splice import NewVersion
 
@@ -140,6 +141,13 @@ def is_fact_pattern(fact_type: type[Fact], variable: str) -> str:
 def believed_pattern(known_at: datetime | None) -> str:
     """The version is believed now (``known_at=None``), or was believed at ``known_at``."""
     return current_pattern() if known_at is None else believed_at_pattern(known_at)
+
+
+def valid_during_pattern(valid: Interval) -> str:
+    """The version's valid time overlaps ``valid``."""
+    before_end = f" ${VALID_FROM} < {literal(valid.end)};" if valid.end is not None else ""
+    return (f"{VERSION} has {VALID_FROM} ${VALID_FROM};{before_end} "
+            f"not {{ {VERSION} has {VALID_TO} ${VALID_TO}; ${VALID_TO} <= {literal(valid.start)}; }};")
 
 
 def holds_pattern(valid_at: datetime, known_at: datetime | None) -> str:

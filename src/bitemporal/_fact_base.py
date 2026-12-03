@@ -21,6 +21,7 @@ from ._clock import Clock, SystemClock
 from ._context import Context
 from ._entities import read_entity
 from ._filters import Condition
+from ._interval import Interval
 from ._model import Model
 from ._records import Entity, Fact, FactT, Ref
 from ._results import BeliefChange, Revision, Version
@@ -175,23 +176,27 @@ class FactBase:
     # ------------------------------------------------------------------ reads across timelines
 
     @overload
-    def find(self, fact_type: type[FactT], *, valid_at: datetime, known_at: datetime | None = None,
-             where: Condition | None = None, match: str | None = None,
+    def find(self, fact_type: type[FactT], *, valid_at: datetime | None = None, valid_during: Interval | None = None,
+             known_at: datetime | None = None, where: Condition | None = None, match: str | None = None,
              **filters: Any) -> list[Version[FactT]]: ...
     @overload
-    def find(self, fact_type: str, *, valid_at: datetime, known_at: datetime | None = None,
-             where: Condition | None = None, match: str | None = None, **filters: Any) -> list[Version[Fact]]: ...
-    def find(self, fact_type: type[Fact] | str, *, valid_at: datetime, known_at: datetime | None = None,
-             where: Condition | None = None, match: str | None = None, **filters: Any) -> list[Version[Any]]:
+    def find(self, fact_type: str, *, valid_at: datetime | None = None, valid_during: Interval | None = None,
+             known_at: datetime | None = None, where: Condition | None = None, match: str | None = None,
+             **filters: Any) -> list[Version[Fact]]: ...
+    def find(self, fact_type: type[Fact] | str, *, valid_at: datetime | None = None,
+             valid_during: Interval | None = None, known_at: datetime | None = None, where: Condition | None = None,
+             match: str | None = None, **filters: Any) -> list[Version[Any]]:
         """The facts that hold at ``valid_at``, as believed now (or at ``known_at``), that pass every filter.
+        With ``valid_during=Interval(a, b)`` instead, every version whose valid time overlaps ``[a, b)``, so a
+        timeline can have several.
 
         ``**filters`` match a field's value: an entity or ``Ref`` for a role (identifying ones included), a value
         for an attribute, or one element for a sequence field. ``where=`` compares attributes:
         ``where=(F.daily_rate > 200) & (F.note == "x")``. ``match=`` is a raw TypeQL pattern in which
         ``$f`` is the fact: ``match='$f links (employer: $c); $c has name "Acme";'``.
         """
-        return _searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
-                              filters=filters, where=where, match=match)
+        return _searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at,
+                              valid_during=valid_during, known_at=known_at, filters=filters, where=where, match=match)
 
     def snapshot(self, *, valid_at: datetime, known_at: datetime | None = None) -> Snapshot:
         """One point on both axes for every fact read through it. ``known_at`` defaults to the clock's
@@ -291,7 +296,7 @@ class Snapshot:
              **filters: Any) -> list[Version[Any]]:
         """:meth:`FactBase.find` at the snapshot's point."""
         return _searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=self._valid_at,
-                              known_at=self._known_at, filters=filters, where=where, match=match)
+                              valid_during=None, known_at=self._known_at, filters=filters, where=where, match=match)
 
     def facts_about(self, entity: Entity | Ref[Any]) -> list[Version[Any]]:
         """The versions that hold at the snapshot's point of every fact the entity plays a role in."""

@@ -325,6 +325,7 @@ Everywhere a fact class is accepted, its TypeQL label is accepted too: `fb.get("
 ```python
 fb.find(Employment, employer=acme, valid_at=mar25, known_at=mar25_noon)   # any role, not only subjects
 fb.find(Employment, where=F.daily_rate > 200, valid_at=mar25)
+fb.find(Employment, employer=acme, valid_during=Interval(jan1, apr1))  # every version overlapping Q1, as believed now
 
 snap = fb.snapshot(valid_at=mar20, known_at=mar25_noon)    # one point on both axes for every fact read through it
 snap.find(Employment, employer=acme)                       # "joining at a consistent point" (post 2)

@@ -13,24 +13,39 @@ from ._coercion import coerce_filters
 from ._context import Context
 from ._errors import InvalidFactError
 from ._filters import Condition, resolve
+from ._interval import Interval
 from ._reading import open_reader, read_versions
 from ._records import Entity, Fact, FactT, Ref, TimelineKey, to_ref
 from ._results import BeliefChange, Revision, Version
 from ._values import optional_utc_instant, utc_instant
 
 
-def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_at: datetime | None,
-         filters: Mapping[str, Any], where: Condition | None, match: str | None) -> list[Version[FactT]]:
-    """The versions of ``fact_type`` that hold at ``valid_at`` (as believed at ``known_at``, or now)
-    and pass every filter: field values, ``where=`` comparisons, and a raw ``match=`` pattern on ``$f``."""
+def find(context: Context, fact_type: type[FactT], *, valid_at: datetime | None, valid_during: Interval | None,
+         known_at: datetime | None, filters: Mapping[str, Any], where: Condition | None,
+         match: str | None) -> list[Version[FactT]]:
+    """The versions of ``fact_type`` that hold at ``valid_at``, or overlap ``valid_during``, as believed at
+    ``known_at`` (or now), and pass every filter: field values, ``where=`` comparisons, and a raw ``match=``
+    pattern on ``$f``."""
     patterns = _field_filter_patterns(context, fact_type, filters)
     if where is not None:
         patterns += [_queries.comparison_pattern(comparison) for comparison in resolve(fact_type, where)]
     if match is not None:
         patterns.append(match)
-    known = optional_utc_instant(known_at, "known_at")
-    patterns.append(_queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
+    patterns += _valid_time_patterns(valid_at, valid_during, optional_utc_instant(known_at, "known_at"))
     return _in_order(read_versions(context, [fact_type], patterns))
+
+
+def _valid_time_patterns(valid_at: datetime | None, valid_during: Interval | None,
+                         known: datetime | None) -> list[str]:
+    if (valid_at is None) == (valid_during is None):
+        raise InvalidFactError("pass exactly one of valid_at and valid_during")
+    if valid_at is not None:
+        return [_queries.holds_pattern(utc_instant(valid_at, "valid_at"), known)]
+    if not isinstance(valid_during, Interval):
+        raise InvalidFactError(f"valid_during must be an Interval, got {valid_during!r}")
+    during = Interval(utc_instant(valid_during.start, "valid_during.start"),
+                      optional_utc_instant(valid_during.end, "valid_during.end"))
+    return [_queries.believed_pattern(known), _queries.valid_during_pattern(during)]
 
 
 def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: datetime | None,
