@@ -19,9 +19,9 @@ from bitemporal import (
     Role,
     Subject,
 )
+from bitemporal._coercion import coerce_content, coerce_identity
 from bitemporal._fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
 from bitemporal._model import AttributeType
-from bitemporal._records import coerce_content, coerce_identity
 from bitemporal._schema import base_schema
 from bitemporal._schema.definitions import parse_schema
 

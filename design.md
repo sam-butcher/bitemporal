@@ -369,7 +369,8 @@ bitemporal/
   tql.py           TypeQL fragments for your own queries: Employment.tql, tql.literal
   _fields.py       Field; field kinds and cardinalities; naming rules; annotation parsing
   _values.py       checking and normalising scalar values (types, time zones, finiteness)
-  _records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
+  _records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); coercing field values
+  _coercion.py     checking a write's or search's arguments against a fact type: identity, content, filters
   _model.py        Model: the entity and fact types one fact base manages
   _schema/         everything about TypeDB schemas:
     __init__.py      TypeQL define generation, including the overlap function each schema needs

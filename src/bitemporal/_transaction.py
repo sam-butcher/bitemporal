@@ -11,11 +11,12 @@ from typedb.driver import Transaction as DriverTransaction
 from typedb.driver import TransactionType
 
 from . import _driver
+from ._coercion import coerce_content, referenced_entities
 from ._context import Context
 from ._errors import InvalidFactError
 from ._fields import Cardinality, FieldInfo
 from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
-from ._records import Content, Fact, FactT, TimelineKey, coerce_content, referenced_entities
+from ._records import Content, Fact, FactT, TimelineKey
 from ._results import WriteResult
 from ._splice import Change, OnGap, Patch, Replace, Retract, values_written
 from ._values import optional_utc_instant, utc_instant

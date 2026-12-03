@@ -15,10 +15,10 @@ from typedb.driver import ConceptRow, Transaction, TransactionType
 from . import _driver, _queries
 from ._context import Context
 from ._errors import EntityNotFoundError
-from ._fields import FieldInfo
+from ._fields import Cardinality, FieldInfo
 from ._interval import Interval
 from ._model import Model
-from ._records import Entity, Fact, FactT, Ref, stored_value
+from ._records import Entity, Fact, FactT, Ref
 from ._results import Version
 
 
@@ -43,6 +43,13 @@ def _build_entity(model: Model, rows: Sequence[ConceptRow]) -> Entity:
             values[field.python_name].append(_driver.from_driver_value(attribute.get_value()))
     fields = entity_type.fields()
     return entity_type(**{name: stored_value(fields[name], found) for name, found in values.items()})
+
+
+def stored_value(field: FieldInfo, values: Sequence[Any]) -> Any:
+    """A field's value from the values stored for it: the list itself, its one value, or None."""
+    if field.cardinality is Cardinality.MANY:
+        return values
+    return values[0] if values else None
 
 
 @contextmanager

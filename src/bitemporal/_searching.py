@@ -8,10 +8,11 @@ from datetime import datetime
 from typing import Any
 
 from . import _queries
+from ._coercion import coerce_filters
 from ._context import Context
 from ._filters import Condition, resolve
 from ._reading import open_reader, read_versions
-from ._records import Entity, Fact, FactT, Ref, TimelineKey, coerce_filters, to_ref
+from ._records import Entity, Fact, FactT, Ref, TimelineKey, to_ref
 from ._results import BeliefChange, Revision, Version
 from ._values import optional_utc_instant, utc_instant
 
