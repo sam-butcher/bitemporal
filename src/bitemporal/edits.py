@@ -19,7 +19,7 @@ class SequenceEdit:
         self.values = values
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, SequenceEdit) and type(other) is type(self) and other.values == self.values
+        return type(other) is type(self) and other.values == self.values
 
     def __hash__(self) -> int:
         return hash((type(self), self.values))

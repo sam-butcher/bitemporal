@@ -83,18 +83,15 @@ VERSION = f"${VERSION_NAME}"
 
 def timeline_pattern(timeline: TimelineKey[Any]) -> str:
     """Binds ``$f`` to every version (current or not) of the timeline: those with its subjects, or its FactId."""
-    head = f"{VERSION} isa! {timeline.fact_type.typeql_label}"
-    players, statements = [], []
-    for i, (name, field) in enumerate(timeline.fact_type.identity_fields().items()):
-        value = timeline.identity[name]
-        if field.is_role:
-            players.append(f"{field.label}: $s{i}")
-            statements.append(entity_pattern(f"$s{i}", value))
-        else:
-            head += f", has {field.label} {literal(value, field.value_type)}"
-    if players:
-        head += f", links ({', '.join(players)})"
-    return "\n  ".join([head + ";", *statements])
+    fields = timeline.fact_type.identity_fields()
+    subjects = {f"$s{i}": (field, timeline.identity[name])
+                for i, (name, field) in enumerate(fields.items()) if field.is_role}
+    fact_ids = [f"has {field.label} {literal(timeline.identity[name], field.value_type)}"
+                for name, field in fields.items() if not field.is_role]
+    players = ", ".join(f"{field.label}: {variable}" for variable, (field, _) in subjects.items())
+    links = [f"links ({players})"] if subjects else []
+    version = ", ".join([f"{VERSION} isa! {timeline.fact_type.typeql_label}", *fact_ids, *links])
+    return "\n  ".join([version + ";", *(entity_pattern(variable, ref) for variable, (_, ref) in subjects.items())])
 
 
 def current_pattern() -> str:
