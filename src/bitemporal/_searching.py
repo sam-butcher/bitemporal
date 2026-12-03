@@ -7,13 +7,13 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
-from . import queries
+from . import _queries
 from ._context import Context
-from .filters import Condition, resolve
-from .reading import open_reader, read_versions
-from .records import Entity, Fact, FactT, Ref, TimelineKey, coerce_filters, to_ref
-from .results import BeliefChange, Revision, Version
-from .values import optional_utc_instant, utc_instant
+from ._filters import Condition, resolve
+from ._reading import open_reader, read_versions
+from ._records import Entity, Fact, FactT, Ref, TimelineKey, coerce_filters, to_ref
+from ._results import BeliefChange, Revision, Version
+from ._values import optional_utc_instant, utc_instant
 
 
 def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_at: datetime | None,
@@ -22,11 +22,11 @@ def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_
     and pass every filter: field values, ``where=`` comparisons, and a raw ``match=`` pattern on ``$f``."""
     patterns = _field_filter_patterns(context, fact_type, filters)
     if where is not None:
-        patterns += [queries.comparison_pattern(comparison) for comparison in resolve(fact_type, where)]
+        patterns += [_queries.comparison_pattern(comparison) for comparison in resolve(fact_type, where)]
     if match is not None:
         patterns.append(match)
     known = optional_utc_instant(known_at, "known_at")
-    patterns.append(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
+    patterns.append(_queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
     return _in_order(read_versions(context, [fact_type], patterns))
 
 
@@ -37,10 +37,10 @@ def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: dateti
     ref = to_ref(entity)
     context.model.check_entity(ref.type)
     known = optional_utc_instant(known_at, "known_at")
-    belief = (queries.believed_pattern(known) if valid_at is None
-              else queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
+    belief = (_queries.believed_pattern(known) if valid_at is None
+              else _queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
     return _in_order(read_versions(context, _fact_types_involving(context, ref.type),
-                                   [queries.involves_entity_pattern(ref), belief]))
+                                   [_queries.involves_entity_pattern(ref), belief]))
 
 
 def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: datetime,
@@ -48,8 +48,8 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
     """For each timeline of ``fact_type`` whose fact at ``valid_at`` differs between what was believed
     at ``then`` and what is believed at ``now`` (or currently): the version under each belief, or None."""
     valid_instant = utc_instant(valid_at, "valid_at")
-    then_belief = queries.holds_pattern(valid_instant, utc_instant(then, "known_at"))
-    now_belief = queries.holds_pattern(valid_instant, optional_utc_instant(now, "known_at"))
+    then_belief = _queries.holds_pattern(valid_instant, utc_instant(then, "known_at"))
+    now_belief = _queries.holds_pattern(valid_instant, optional_utc_instant(now, "known_at"))
     with open_reader(context) as reader:
         before = _by_timeline(reader.read(fact_type, [then_belief]))
         after = _by_timeline(reader.read(fact_type, [now_belief]))
@@ -64,7 +64,7 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
 def changes(context: Context, system_at: datetime) -> Revision:
     """Every version closed or opened at exactly ``system_at``, across the model's fact types."""
     at = utc_instant(system_at, "system_at")
-    recorded = read_versions(context, context.model.facts.values(), [queries.recorded_at_pattern(at)])
+    recorded = read_versions(context, context.model.facts.values(), [_queries.recorded_at_pattern(at)])
     return Revision(at,
                     superseded=_in_order(version for version in recorded if version.system.end == at),
                     asserted=_in_order(version for version in recorded if version.system.start == at))
@@ -76,7 +76,7 @@ def _field_filter_patterns(context: Context, fact_type: type[Fact], filters: Map
     for name, value in coerce_filters(fact_type, filters).items():
         if fields[name].is_role:
             context.model.check_entity(value.type)
-        patterns.append(queries.field_equals_pattern(fields[name], value))
+        patterns.append(_queries.field_equals_pattern(fields[name], value))
     return patterns
 
 

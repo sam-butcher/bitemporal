@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Generic
 
-from .interval import Interval
-from .records import FactT
+from ._interval import Interval
+from ._records import FactT
 
 
 @dataclass(frozen=True)

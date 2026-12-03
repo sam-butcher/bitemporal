@@ -10,16 +10,16 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Generic, overload
 
-from . import queries
+from . import _queries
 from ._context import Context
-from .errors import OverlapError
-from .interval import UNTIL_NEXT_CHANGE, UntilNextChange
-from .reading import read_versions
-from .records import FactT, TimelineKey
-from .results import Version, WriteResult
-from .splice import OnGap
-from .transaction import TimelineWriter, Transaction
-from .values import optional_utc_instant, utc_instant
+from ._errors import OverlapError
+from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange
+from ._reading import read_versions
+from ._records import FactT, TimelineKey
+from ._results import Version, WriteResult
+from ._splice import OnGap
+from ._transaction import TimelineWriter, Transaction
+from ._values import optional_utc_instant, utc_instant
 
 if TYPE_CHECKING:
     import pandas
@@ -141,7 +141,7 @@ class TimelineHandle(Generic[FactT]):
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[FactT] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
         valid_instant = utc_instant(valid_at, "valid_at")
-        versions = self._read(queries.holds_pattern(valid_instant, optional_utc_instant(known_at, "known_at")))
+        versions = self._read(_queries.holds_pattern(valid_instant, optional_utc_instant(known_at, "known_at")))
         if len(versions) > 1:
             raise OverlapError(f"{len(versions)} versions hold at {valid_instant.isoformat()}; "
                                f"the timeline is corrupt")
@@ -150,12 +150,12 @@ class TimelineHandle(Generic[FactT]):
     def history(self, *, known_at: datetime | None = None) -> Timeline[FactT]:
         """The valid-time timeline as believed now (or at ``known_at``), in valid-time order."""
         known = optional_utc_instant(known_at, "known_at")
-        return Timeline(self._read(queries.believed_pattern(known)))
+        return Timeline(self._read(_queries.believed_pattern(known)))
 
     def audit(self) -> list[Version[FactT]]:
         """Every version ever recorded, superseded ones included, in order of system time then valid time."""
         return sorted(self._read(), key=lambda version: (version.system.start, version.valid.start))
 
     def _read(self, *filter_patterns: str) -> list[Version[FactT]]:
-        return read_versions(self._ctx, [self.fact_type], [queries.timeline_pattern(self._timeline), *filter_patterns])
+        return read_versions(self._ctx, [self.fact_type], [_queries.timeline_pattern(self._timeline), *filter_patterns])
 

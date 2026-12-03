@@ -3,7 +3,7 @@
 import pytest
 
 from bitemporal import Invariant
-from bitemporal.cli import PASSWORD_VARIABLE, main
+from bitemporal._cli import PASSWORD_VARIABLE, main
 
 from .conftest import ADDRESS, PASSWORD, USERNAME, utc
 from .test_library import MODEL, Employment, Government, Person

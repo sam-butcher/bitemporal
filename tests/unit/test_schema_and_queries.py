@@ -6,13 +6,13 @@ import pytest
 
 from bitemporal import Entity, Fact, FactId, Field, Key, Model, Role, Subject
 from bitemporal._driver import _error_codes
-from bitemporal.queries import (
+from bitemporal._queries import (
     literal,
     timeline_pattern,
 )
-from bitemporal.records import TimelineKey
-from bitemporal.schema import OVERLAP_FUNCTION, SAME_FACT_ID, SAME_SUBJECTS, domain_schema, wanted_schema
-from bitemporal.schema.definitions import parse_schema
+from bitemporal._records import TimelineKey
+from bitemporal._schema import OVERLAP_FUNCTION, SAME_FACT_ID, SAME_SUBJECTS, domain_schema, wanted_schema
+from bitemporal._schema.definitions import parse_schema
 
 
 class Person(Entity):

@@ -19,11 +19,11 @@ from bitemporal import (
     Role,
     Subject,
 )
-from bitemporal.fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
-from bitemporal.model import AttributeType
-from bitemporal.records import coerce_content, coerce_identity
-from bitemporal.schema import base_schema
-from bitemporal.schema.definitions import parse_schema
+from bitemporal._fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
+from bitemporal._model import AttributeType
+from bitemporal._records import coerce_content, coerce_identity
+from bitemporal._schema import base_schema
+from bitemporal._schema.definitions import parse_schema
 
 
 class Person(Entity):

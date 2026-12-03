@@ -12,8 +12,8 @@ import os
 import sys
 from collections.abc import Sequence
 
-from .checks import check_database
-from .fact_base import open_driver
+from ._checks import check_database
+from ._fact_base import open_driver
 
 PASSWORD_VARIABLE = "BITEMPORAL_PASSWORD"
 

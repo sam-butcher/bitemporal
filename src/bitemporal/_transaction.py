@@ -12,14 +12,14 @@ from typedb.driver import TransactionType
 
 from . import _driver
 from ._context import Context
-from .errors import InvalidFactError
-from .fields import Cardinality, FieldInfo
-from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
-from .records import Content, Fact, FactT, TimelineKey, coerce_content, referenced_entities
-from .results import WriteResult
-from .splice import Change, OnGap, Patch, Replace, Retract, values_written
-from .values import optional_utc_instant, utc_instant
-from .writing import TimelineChanges
+from ._errors import InvalidFactError
+from ._fields import Cardinality, FieldInfo
+from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
+from ._records import Content, Fact, FactT, TimelineKey, coerce_content, referenced_entities
+from ._results import WriteResult
+from ._splice import Change, OnGap, Patch, Replace, Retract, values_written
+from ._values import optional_utc_instant, utc_instant
+from ._writing import TimelineChanges
 
 
 class _Unset:

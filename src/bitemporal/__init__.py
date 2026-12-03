@@ -1,10 +1,10 @@
 """Enforced bitemporal facts on TypeDB, without writing TypeQL."""
 
 from . import tql
-from .checks import Invariant, Violation
-from .clock import Clock, FixedClock, SystemClock
-from .edits import Add, Remove
-from .errors import (
+from ._checks import Invariant, Violation
+from ._clock import Clock, FixedClock, SystemClock
+from ._edits import Add, Remove
+from ._errors import (
                      BitemporalError,
                      ClockSkewError,
                      ConcurrentWriteError,
@@ -16,16 +16,16 @@ from .errors import (
                      OverlapError,
                      SchemaMismatchError,
 )
-from .fact_base import FactBase, Snapshot, open_driver
-from .fields import Field
-from .filters import F
-from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
-from .model import Model
-from .records import Entity, Fact, FactId, Key, Ref, Role, Subject
-from .results import Revision, Version, WriteResult
-from .schema.migration import SchemaChange
-from .timeline import Timeline, TimelineHandle
-from .transaction import UNSET, TimelineWriter, Transaction
+from ._fact_base import FactBase, Snapshot, open_driver
+from ._fields import Field
+from ._filters import F
+from ._interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
+from ._model import Model
+from ._records import Entity, Fact, FactId, Key, Ref, Role, Subject
+from ._results import Revision, Version, WriteResult
+from ._schema.migration import SchemaChange
+from ._timeline import Timeline, TimelineHandle
+from ._transaction import UNSET, TimelineWriter, Transaction
 
 __all__ = [
     "FactBase", "open_driver", "Snapshot", "Model",

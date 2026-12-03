@@ -6,9 +6,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from .errors import ModelError
-from .fields import RESERVED_LABELS, FieldKind
-from .records import Entity, Fact
+from ._errors import ModelError
+from ._fields import RESERVED_LABELS, FieldKind
+from ._records import Entity, Fact
 
 
 @dataclass(frozen=True)

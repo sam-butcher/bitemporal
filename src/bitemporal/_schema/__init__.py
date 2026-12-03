@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from importlib.resources import files
 
-from ..fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
-from ..model import AttributeType, Model
-from ..records import Entity, Fact
+from .._fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
+from .._model import AttributeType, Model
+from .._records import Entity, Fact
 from .definitions import Definition, SchemaDefinitions, parse_schema
 
 OVERLAP_FUNCTION = "overlapping-current-facts"

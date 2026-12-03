@@ -18,10 +18,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from .edits import SequenceEdit
-from .errors import GapError, InvalidFactError
-from .interval import Interval, UntilNextChange, ValidTo
-from .records import Content
+from ._edits import SequenceEdit
+from ._errors import GapError, InvalidFactError
+from ._interval import Interval, UntilNextChange, ValidTo
+from ._records import Content
 
 
 @dataclass(frozen=True)

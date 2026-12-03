@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from .errors import InvalidFactError
+from ._errors import InvalidFactError
 
 
 def utc_instant(value: Any, name: str) -> datetime:

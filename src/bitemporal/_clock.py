@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
-from .values import utc_instant
+from ._values import utc_instant
 
 
 class Clock(Protocol):

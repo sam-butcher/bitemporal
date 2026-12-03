@@ -14,10 +14,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .errors import InvalidFactError
-from .fields import FieldInfo
-from .records import Fact
-from .values import coerce_value
+from ._errors import InvalidFactError
+from ._fields import FieldInfo
+from ._records import Fact
+from ._values import coerce_value
 
 Operator = Literal["==", "!=", "<", "<=", ">", ">="]
 

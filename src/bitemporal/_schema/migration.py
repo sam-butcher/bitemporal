@@ -15,7 +15,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from enum import Enum
 
-from ..errors import DestructiveChangeError, SchemaMismatchError
+from .._errors import DestructiveChangeError, SchemaMismatchError
 from .definitions import ABSTRACT_ANNOTATION, Definition, SchemaDefinitions
 
 _CAPABILITIES = ("owns", "relates", "plays")

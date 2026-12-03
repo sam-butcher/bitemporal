@@ -12,20 +12,20 @@ from typing import Any
 
 from typedb.driver import ConceptRow, Transaction, TransactionType
 
-from . import _driver, queries
+from . import _driver, _queries
 from ._context import Context
-from .errors import EntityNotFoundError
-from .fields import FieldInfo
-from .interval import Interval
-from .model import Model
-from .records import Entity, Fact, FactT, Ref, stored_value
-from .results import Version
+from ._errors import EntityNotFoundError
+from ._fields import FieldInfo
+from ._interval import Interval
+from ._model import Model
+from ._records import Entity, Fact, FactT, Ref, stored_value
+from ._results import Version
 
 
 def read_entity(context: Context, ref: Ref[Any]) -> Entity:
     """The entity ``ref`` refers to, with the attributes its type declares."""
     with context.transaction(TransactionType.READ) as tx:
-        rows = _driver.rows(tx, queries.load_entity_query(ref))
+        rows = _driver.rows(tx, _queries.load_entity_query(ref))
     if not rows:
         raise EntityNotFoundError(f"{ref!r} does not exist")
     return _build_entity(context.model, rows)
@@ -69,11 +69,11 @@ class VersionReader:
     def read(self, fact_type: type[FactT], filter_patterns: Sequence[str] = ()) -> list[Version[FactT]]:
         """The versions of ``fact_type`` that pass every filter (TypeQL patterns on ``$f``), in no
         particular order."""
-        query = queries.read_versions_query(fact_type, filter_patterns, self._model.key_labels(fact_type))
+        query = _queries.read_versions_query(fact_type, filter_patterns, self._model.key_labels(fact_type))
         roles_by_label = _roles_by_label(fact_type)
         values_by_iid: defaultdict[str, _VersionValues] = defaultdict(_VersionValues)
         for row in _driver.rows(self._tx, query):
-            values = values_by_iid[row.get(queries.VERSION_NAME).get_iid()]
+            values = values_by_iid[row.get(_queries.VERSION_NAME).get_iid()]
             self._collect_attribute(row, values)
             self._collect_player(row, values, roles_by_label)
         return [_build_version(fact_type, iid, values) for iid, values in values_by_iid.items()]

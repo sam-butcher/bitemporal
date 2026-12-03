@@ -10,10 +10,10 @@ from enum import Enum
 
 from typedb.driver import Driver, Transaction, TransactionType
 
-from . import _driver, queries
-from .fields import BASE_FACT_LABEL
-from .schema import OVERLAP_FUNCTION
-from .schema.definitions import parse_schema
+from . import _driver, _queries
+from ._fields import BASE_FACT_LABEL
+from ._schema import OVERLAP_FUNCTION
+from ._schema.definitions import parse_schema
 
 
 class Invariant(Enum):
@@ -46,13 +46,13 @@ def check_database(driver: Driver, database: str) -> list[Violation]:
 
 
 def _overlaps(tx: Transaction) -> list[Violation]:
-    pairs = {(row.get("type").get_label(), tuple(sorted((row.get(queries.VERSION_NAME).get_iid(),
+    pairs = {(row.get("type").get_label(), tuple(sorted((row.get(_queries.VERSION_NAME).get_iid(),
                                                          row.get("other").get_iid()))))
-             for row in _driver.rows(tx, queries.overlapping_current_versions_query())}
+             for row in _driver.rows(tx, _queries.overlapping_current_versions_query())}
     return [Violation(Invariant.OVERLAP, fact_type, iids) for fact_type, iids in sorted(pairs)]
 
 
 def _empty_intervals(tx: Transaction, invariant: Invariant, start_label: str, end_label: str) -> list[Violation]:
-    found = {(row.get("type").get_label(), row.get(queries.VERSION_NAME).get_iid())
-             for row in _driver.rows(tx, queries.empty_interval_query(start_label, end_label))}
+    found = {(row.get("type").get_label(), row.get(_queries.VERSION_NAME).get_iid())
+             for row in _driver.rows(tx, _queries.empty_interval_query(start_label, end_label))}
     return [Violation(invariant, fact_type, (iid,)) for fact_type, iid in sorted(found)]

@@ -9,14 +9,14 @@ from typing import Any
 
 from typedb.driver import Transaction
 
-from . import _driver, queries
-from .errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, OverlapError
-from .interval import ValidTo
-from .model import Model
-from .reading import VersionReader
-from .records import Ref, TimelineKey
-from .results import WriteResult
-from .splice import Change, CurrentVersion, TimelineOverlay, WritePlan
+from . import _driver, _queries
+from ._errors import ClockSkewError, ConcurrentWriteError, EntityNotFoundError, OverlapError
+from ._interval import ValidTo
+from ._model import Model
+from ._reading import VersionReader
+from ._records import Ref, TimelineKey
+from ._results import WriteResult
+from ._splice import Change, CurrentVersion, TimelineOverlay, WritePlan
 
 
 class TimelineChanges:
@@ -35,7 +35,7 @@ class TimelineChanges:
         """Check the clock against the timeline and read its current versions, once per transaction."""
         _check_clock(tx, timeline, system_time)
         current = VersionReader(tx, model).read(
-            timeline.fact_type, [queries.timeline_pattern(timeline), queries.current_pattern()])
+            timeline.fact_type, [_queries.timeline_pattern(timeline), _queries.current_pattern()])
         stored = [CurrentVersion(version.iid, version.fact.content(), version.valid) for version in current]
         return cls(tx, timeline, system_time, TimelineOverlay(stored))
 
@@ -54,18 +54,18 @@ class TimelineChanges:
         return True
 
     def _write(self, plan: WritePlan) -> None:
-        query, refs = queries.splice_query(self._timeline, plan.closes, plan.inserts, self._system_time)
+        query, refs = _queries.splice_query(self._timeline, plan.closes, plan.inserts, self._system_time)
         if not _driver.rows(self._tx, query):
             self._raise_missing_entity(refs)
 
     def _raise_missing_entity(self, refs: Sequence[Ref[Any]]) -> None:
         for ref in refs:
-            if not _driver.rows(self._tx, queries.entity_exists_query(ref)):
+            if not _driver.rows(self._tx, _queries.entity_exists_query(ref)):
                 raise EntityNotFoundError(f"{ref!r} does not exist")
         raise ConcurrentWriteError("a version being superseded changed during the write; re-run it")
 
     def _check_no_overlaps(self) -> None:
-        if _driver.rows(self._tx, queries.overlapping_versions_query(self._timeline)):
+        if _driver.rows(self._tx, _queries.overlapping_versions_query(self._timeline)):
             raise OverlapError(f"the write would leave overlapping current versions of {self._timeline!r}")
 
 
@@ -77,7 +77,7 @@ def _check_clock(tx: Transaction, timeline: TimelineKey[Any], system_time: datet
 
 
 def _latest_system_time(tx: Transaction, timeline: TimelineKey[Any]) -> datetime | None:
-    for row in _driver.rows(tx, queries.latest_system_time_query(timeline)):
+    for row in _driver.rows(tx, _queries.latest_system_time_query(timeline)):
         latest = row.get("latest")
         if latest is not None:
             return _driver.from_driver_value(latest.try_get_value())

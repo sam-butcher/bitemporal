@@ -15,10 +15,10 @@ from collections.abc import Sequence
 from functools import reduce
 from typing import Any
 
-from ..errors import ModelError, SchemaMismatchError
-from ..fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
-from ..model import Model
-from ..records import Entity, Fact, FactId, Key, Role, Subject
+from .._errors import ModelError, SchemaMismatchError
+from .._fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
+from .._model import Model
+from .._records import Entity, Fact, FactId, Key, Role, Subject
 from .definitions import ABSTRACT_ANNOTATION, KEY_ANNOTATION, Definition, parse_schema
 
 _VALUE_TYPES_BY_NAME = {name: value_type for value_type, name in VALUE_TYPES.items()}

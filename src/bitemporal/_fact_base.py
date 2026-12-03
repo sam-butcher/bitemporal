@@ -15,21 +15,21 @@ from typedb.driver import (
     TypeDB,
 )
 
-from . import _driver, queries, searching
+from . import _driver, _queries, _searching
+from ._checks import Violation, check_database
+from ._clock import Clock, SystemClock
 from ._context import Context
-from .checks import Violation, check_database
-from .clock import Clock, SystemClock
-from .filters import Condition
-from .model import Model
-from .reading import read_entity
-from .records import Entity, Fact, FactT, Ref, to_ref
-from .results import BeliefChange, Revision, Version
-from .schema import FUNCTION_NAMES, full_schema, wanted_schema
-from .schema.definitions import SchemaDefinitions, parse_schema
-from .schema.migration import SchemaChange, plan_migration
-from .timeline import TimelineHandle
-from .transaction import Transaction
-from .values import utc_instant
+from ._filters import Condition
+from ._model import Model
+from ._reading import read_entity
+from ._records import Entity, Fact, FactT, Ref, to_ref
+from ._results import BeliefChange, Revision, Version
+from ._schema import FUNCTION_NAMES, full_schema, wanted_schema
+from ._schema.definitions import SchemaDefinitions, parse_schema
+from ._schema.migration import SchemaChange, plan_migration
+from ._timeline import TimelineHandle
+from ._transaction import Transaction
+from ._values import utc_instant
 
 QueryMode = Literal["read", "write", "schema"]
 """The kind of transaction a raw query runs in. Write and schema queries are committed."""
@@ -133,7 +133,7 @@ class FactBase:
         """Insert a (non-temporal) entity. Returns a reference to it."""
         self.model.check_entity(type(entity))
         with self._ctx.transaction(TransactionType.WRITE) as tx:
-            tx.query(queries.insert_entity_query(entity)).resolve()
+            tx.query(_queries.insert_entity_query(entity)).resolve()
             _driver.commit(tx)
         return to_ref(entity)
 
@@ -184,7 +184,7 @@ class FactBase:
         ``where=(F.daily_rate > 200) & (F.note == "x")``. ``match=`` is a raw TypeQL pattern in which
         ``$f`` is the fact: ``match='$f links (employer: $c); $c has name "Acme";'``.
         """
-        return searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
+        return _searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, known_at=known_at,
                               filters=filters, where=where, match=match)
 
     def snapshot(self, *, valid_at: datetime, known_at: datetime | None = None) -> Snapshot:
@@ -205,15 +205,15 @@ class FactBase:
         ``known_at=(then, now)`` (``now=None`` meaning now), the ``(then, now)`` pair of versions, either
         of which may be None."""
         then, now = known_at
-        return searching.diff(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, then=then, now=now)
+        return _searching.diff(self._ctx, self._ctx.fact_type(fact_type), valid_at=valid_at, then=then, now=now)
 
     def changes(self, *, system_at: datetime) -> Revision:
         """Audit: every version, of every fact type, closed or opened at exactly ``system_at``."""
-        return searching.changes(self._ctx, system_at)
+        return _searching.changes(self._ctx, system_at)
 
     def facts_about(self, entity: Entity | Ref[Any], *, known_at: datetime | None = None) -> list[Version[Any]]:
         """Every version believed now (or at ``known_at``) of every fact the entity plays a role in."""
-        return searching.facts_about(self._ctx, entity, known_at=known_at)
+        return _searching.facts_about(self._ctx, entity, known_at=known_at)
 
     # ------------------------------------------------------------------ enforcement
 
@@ -279,9 +279,9 @@ class Snapshot:
     def find(self, fact_type: type[Fact] | str, *, where: Condition | None = None, match: str | None = None,
              **filters: Any) -> list[Version[Any]]:
         """:meth:`FactBase.find` at the snapshot's point."""
-        return searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=self._valid_at,
+        return _searching.find(self._ctx, self._ctx.fact_type(fact_type), valid_at=self._valid_at,
                               known_at=self._known_at, filters=filters, where=where, match=match)
 
     def facts_about(self, entity: Entity | Ref[Any]) -> list[Version[Any]]:
         """The versions that hold at the snapshot's point of every fact the entity plays a role in."""
-        return searching.facts_about(self._ctx, entity, known_at=self._known_at, valid_at=self._valid_at)
+        return _searching.facts_about(self._ctx, entity, known_at=self._known_at, valid_at=self._valid_at)

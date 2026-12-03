@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .errors import InvalidFactError
+from ._errors import InvalidFactError
 
 
 @dataclass(frozen=True, slots=True)

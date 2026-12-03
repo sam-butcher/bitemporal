@@ -5,7 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from bitemporal import UNTIL_NEXT_CHANGE, Add, GapError, Interval, InvalidFactError, Remove
-from bitemporal.splice import (
+from bitemporal._splice import (
     CurrentVersion,
     NewVersion,
     Patch,

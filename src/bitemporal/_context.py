@@ -11,11 +11,11 @@ from typing import Any
 from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver
-from .clock import Clock
-from .model import Model
-from .records import Fact, TimelineKey, coerce_identity, referenced_entities
-from .schema.introspection import types_from_schema
-from .values import utc_instant
+from ._clock import Clock
+from ._model import Model
+from ._records import Fact, TimelineKey, coerce_identity, referenced_entities
+from ._schema.introspection import types_from_schema
+from ._values import utc_instant
 
 
 @dataclass

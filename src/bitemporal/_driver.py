@@ -10,7 +10,7 @@ from typing import Any
 
 from typedb.driver import ConceptRow, Driver, Transaction, TransactionType, TypeDBDriverException
 
-from .errors import ConcurrentWriteError
+from ._errors import ConcurrentWriteError
 
 # TypeDB error codes the library reacts to. The driver exposes them only inside the message text,
 # e.g. "[STC2] Commit in database 'x' failed with isolation conflict: ...".

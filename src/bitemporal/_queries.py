@@ -1,7 +1,7 @@
 """The TypeQL for reading and writing data, built from Python values, references and write plans.
 
-The schema is elsewhere: ``schema.py`` generates the ``define`` queries, and the static base schema
-and functions are in ``schema/typeql/``.
+The schema is elsewhere: the ``_schema`` package generates the ``define`` queries, and its ``typeql/``
+holds the static base schema and functions.
 """
 
 from __future__ import annotations
@@ -12,12 +12,12 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from .fields import Cardinality, FieldInfo
+from ._fields import Cardinality, FieldInfo
 
 if TYPE_CHECKING:
-    from .filters import ResolvedComparison
-    from .records import Entity, Fact, Ref, TimelineKey
-    from .splice import NewVersion
+    from ._filters import ResolvedComparison
+    from ._records import Entity, Fact, Ref, TimelineKey
+    from ._splice import NewVersion
 
 # --------------------------------------------------------------------------- values and entities
 

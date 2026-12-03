@@ -361,43 +361,47 @@ Raw writes (§5.6) can break the rows the schema can't express. `fb.check()` (al
 
 ## 7. Package layout
 
+The public API is what `bitemporal` exports, plus the `bitemporal.tql` module. Every other module is internal, marked with a leading underscore, and can change without notice.
+
 ```
 bitemporal/
-  fields.py       Field; field kinds and cardinalities; naming rules; annotation parsing
-  values.py       checking and normalising scalar values (types, time zones, finiteness)
-  records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
-  model.py        Model: the entity and fact types one fact base manages
-  schema.py       TypeQL define generation, including the overlap function each schema needs
-  definitions.py  reading define text, exported or generated, into one Definition per type and each function's text
-  migration.py    plan_migration: a MigrationPlan of the SchemaChanges that bring a live schema in line with the model
-  introspection.py  building classes from a database's schema: from_schema (v0.2)
-  interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
-  edits.py        Add, Remove: patch values that edit a sequence field
-  splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
-  queries.py      every TypeQL query the library sends; literal formatting
-  reading.py      reading entities, and versions of any fact type through filter stages, and decoding them
-  filters.py      F and where= conditions: comparisons on a fact's attributes
-  tql.py          TypeQL fragments for your own queries: Employment.tql, tql.literal
-  searching.py    reads across timelines: find, facts_about, diff, changes
-  timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
-  writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
-  transaction.py  Transaction, TimelineWriter, UNSET: several writes with one system time and one commit
-  fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
-  results.py      Version, WriteResult, Revision, BeliefChange
-  checks.py       invariant queries, fb.check(), Violation (v0.2)
-  cli.py          the bitemporal command: bitemporal check (v0.2)
-  clock.py        Clock, SystemClock, FixedClock
-  errors.py       BitemporalError and its subclasses (below)
-  _context.py     internal: the connection, model, clock and time handling a fact base shares with its timelines
-  _driver.py      internal: transactions, commit errors by TypeDB error code, decoding driver values
-  typeql/         static TypeQL (base schema, generic functions)
+  __init__.py      the public API
+  tql.py           TypeQL fragments for your own queries: Employment.tql, tql.literal
+  _fields.py       Field; field kinds and cardinalities; naming rules; annotation parsing
+  _values.py       checking and normalising scalar values (types, time zones, finiteness)
+  _records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
+  _model.py        Model: the entity and fact types one fact base manages
+  _schema/         everything about TypeDB schemas:
+    __init__.py      TypeQL define generation, including the overlap function each schema needs
+    definitions.py   reading define text, exported or generated, into one Definition per type and each function's text
+    migration.py     plan_migration: a MigrationPlan of the SchemaChanges that bring a live schema in line with the model
+    introspection.py building classes from a database's schema: from_schema (v0.2)
+    typeql/          static TypeQL (base schema, generic functions)
+  _interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
+  _edits.py        Add, Remove: patch values that edit a sequence field
+  _splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
+  _queries.py      every TypeQL query the library sends; literal formatting
+  _reading.py      reading entities, and versions of any fact type through filter stages, and decoding them
+  _filters.py      F and where= conditions: comparisons on a fact's attributes
+  _searching.py    reads across timelines: find, facts_about, diff, changes
+  _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
+  _writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
+  _transaction.py  Transaction, TimelineWriter, UNSET: several writes with one system time and one commit
+  _fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
+  _results.py      Version, WriteResult, Revision, BeliefChange
+  _checks.py       invariant queries, fb.check(), Violation (v0.2)
+  _cli.py          the bitemporal command: bitemporal check (v0.2)
+  _clock.py        Clock, SystemClock, FixedClock
+  _errors.py       BitemporalError and its subclasses (below)
+  _context.py      the connection, model, clock and time handling a fact base shares with its timelines
+  _driver.py       transactions, commit errors by TypeDB error code, decoding driver values
 ```
 
 Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError`, `SchemaMismatchError` (a schema the library can't read or change), and `DestructiveChangeError` (from `migrate()`). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
 
 Dependencies: `typedb-driver` 3.x and Python 3.11+. `Timeline.to_pandas()` needs the optional `pandas` extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
 
-Testing: `splice.py` and `queries.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
+Testing: `_splice.py` and `_queries.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
 
 ## 8. Phasing
 

@@ -12,12 +12,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from . import queries
-from .errors import InvalidFactError
-from .values import coerce_value, utc_instant
+from . import _queries
+from ._errors import InvalidFactError
+from ._values import coerce_value, utc_instant
 
 if TYPE_CHECKING:
-    from .records import Fact
+    from ._records import Fact
 
 _VARIABLE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_-]*")
 _LITERAL_TYPES = (bool, int, float, Decimal, str, datetime, date)  # bool before int, datetime before date
@@ -28,7 +28,7 @@ def literal(value: Any) -> str:
     value_type = next((candidate for candidate in _LITERAL_TYPES if isinstance(value, candidate)), None)
     if value_type is None:
         raise InvalidFactError(f"no TypeQL literal for {value!r}")
-    return queries.literal(coerce_value(value, value_type, "value"), value_type)
+    return _queries.literal(coerce_value(value, value_type, "value"), value_type)
 
 
 class TypeQLFragments:
@@ -42,13 +42,13 @@ class TypeQLFragments:
 
     def holds_at(self, variable: str, valid_at: datetime) -> str:
         """``variable`` is a version of this fact type that holds at ``valid_at`` under current belief."""
-        return " ".join([queries.is_fact_pattern(self._fact_type, _checked(variable)),
-                         queries.holds_at_pattern(utc_instant(valid_at, "valid_at"), variable)])
+        return " ".join([_queries.is_fact_pattern(self._fact_type, _checked(variable)),
+                         _queries.holds_at_pattern(utc_instant(valid_at, "valid_at"), variable)])
 
     def holds_as_of(self, variable: str, valid_at: datetime, known_at: datetime) -> str:
         """``variable`` is a version of this fact type that held at ``valid_at``, as believed at ``known_at``."""
-        return " ".join([queries.is_fact_pattern(self._fact_type, _checked(variable)),
-                         queries.holds_as_of_pattern(utc_instant(valid_at, "valid_at"),
+        return " ".join([_queries.is_fact_pattern(self._fact_type, _checked(variable)),
+                         _queries.holds_as_of_pattern(utc_instant(valid_at, "valid_at"),
                                                      utc_instant(known_at, "known_at"), variable)])
 
 

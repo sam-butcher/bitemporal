@@ -22,9 +22,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Generic, TypeVar
 
-from .edits import SequenceEdit
-from .errors import InvalidFactError, ModelError
-from .fields import (
+from ._edits import SequenceEdit
+from ._errors import InvalidFactError, ModelError
+from ._fields import (
     SUBJECT_ROLE,
     Cardinality,
     FieldInfo,
@@ -39,11 +39,11 @@ from .fields import (
     parse_annotation,
     union_members,
 )
+from ._values import coerce_value
 from .tql import FragmentsDescriptor
-from .values import coerce_value
 
 if TYPE_CHECKING:
-    from .fact_base import FactBase
+    from ._fact_base import FactBase
 
 # --------------------------------------------------------------------------- references
 

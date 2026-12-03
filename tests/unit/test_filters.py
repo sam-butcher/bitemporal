@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 import pytest
 
 from bitemporal import Entity, F, Fact, InvalidFactError, Key, Subject
-from bitemporal.filters import resolve
-from bitemporal.queries import comparison_pattern, field_equals_pattern, recorded_at_pattern
+from bitemporal._filters import resolve
+from bitemporal._queries import comparison_pattern, field_equals_pattern, recorded_at_pattern
 
 
 class Worker(Entity):

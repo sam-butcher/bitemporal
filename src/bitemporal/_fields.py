@@ -13,7 +13,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Any, ClassVar
 
-from .errors import ModelError
+from ._errors import ModelError
 
 # Python type -> TypeQL value type. Order matters for isinstance checks: bool before int,
 # datetime before date.
