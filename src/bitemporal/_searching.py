@@ -61,6 +61,11 @@ def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: dateti
                                    [_queries.involves_entity_pattern(ref), belief]))
 
 
+def timelines(context: Context, fact_type: type[FactT]) -> list[TimelineKey[FactT]]:
+    """Every timeline of ``fact_type`` with a version ever recorded, retracted ones included, in order."""
+    return sorted({_timeline_of(version) for version in read_versions(context, [fact_type], [])})
+
+
 def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: datetime,
          now: datetime | None) -> list[BeliefChange[Any]]:
     """For each timeline of ``fact_type`` whose fact at ``valid_at`` differs between what was believed

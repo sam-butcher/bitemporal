@@ -158,6 +158,16 @@ class FactBase:
         """A handle on one fact's timeline, given its identity: ``employee=alex``."""
         return TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, identity))
 
+    @overload
+    def timelines(self, fact_type: type[FactT]) -> list[TimelineHandle[FactT]]: ...
+    @overload
+    def timelines(self, fact_type: str) -> list[TimelineHandle[Fact]]: ...
+    def timelines(self, fact_type: type[Fact] | str) -> list[TimelineHandle[Any]]:
+        """A handle on every timeline of ``fact_type`` that has ever had a version, retracted ones included,
+        sorted by identity."""
+        return [TimelineHandle(self._ctx, timeline)
+                for timeline in _searching.timelines(self._ctx, self._ctx.fact_type(fact_type))]
+
     def transaction(self) -> Transaction:
         """Several writes with one system time and one commit: ``with fb.transaction() as tx: ...``."""
         return Transaction(self._ctx)

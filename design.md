@@ -334,6 +334,7 @@ fb.diff(Employment, valid_at=mar25, known_at=(mar25_noon, None))   # reconciliat
 fb.changes(system_at=apr1)                                          # audit: versions opened or closed at a system instant, of the model's fact types
 fb.revisions(since=apr1, until=may1)                                # audit log: a Revision for each system time in [since, until) that recorded something
 fb.facts_about(alex, known_at=...)                                  # every bitemporal fact alex takes part in
+fb.timelines(Employment)                                            # a handle on every timeline ever recorded, retracted ones included
 ```
 
 `diff` returns `(then: Version | None, now: Version | None)` pairs per timeline, wherever they differ. It answers the headline questions from both posts ("was anyone paid at a corrected rate?", "who was billed to the wrong employer?") with no TypeQL.

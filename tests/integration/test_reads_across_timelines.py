@@ -149,6 +149,16 @@ def test_revisions_list_every_system_time_in_a_range(scenario):
     with pytest.raises(InvalidFactError, match="must be after"):
         fb.revisions(since=utc(2026, 5, 1), until=utc(2026, 5, 1))
 
+
+def test_timelines_lists_every_timeline_ever_recorded(scenario, clock):
+    fb, alex, sam, *_ = scenario
+    clock.set(utc(2026, 9, 1, 10))
+    fb.timeline(Employment, employee=sam).retract()
+    handles = fb.timelines(Employment)
+    assert [handle.identity for handle in handles] == [{"employee": alex}, {"employee": sam}]
+    assert len(handles[1].history()) == 0  # retracted, but its versions are still recorded
+    assert [handle.identity for handle in fb.timelines("employment")] == [{"employee": alex}, {"employee": sam}]
+
 def test_facts_about_an_entity(scenario):
     fb, alex, _, acme, _ = scenario
     assert [(v.employer.key, v.daily_rate) for v in fb.facts_about(alex)] == [
