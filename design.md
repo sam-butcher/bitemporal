@@ -106,7 +106,7 @@ Model-definition validation, done when the class is created:
 - **Destructive changes** are anything else: a removal, a tighter or different annotation, a new supertype or value type, or making a type abstract. If there are any, `DestructiveChangeError` lists them all and nothing changes. `allow_destructive=True` applies them, and TypeDB still refuses one that existing data violates.
 - A change the library never makes itself raises `SchemaMismatchError`, to be made by hand. Examples are turning an entity type into a relation type, turning a role into a subject or back, and removing an attribute's value type.
 
-All the changes are made in one schema transaction. TypeDB checks the schema, functions included, only at commit, so a change to the types and the function that depends on them succeed or fail together. It returns the changes it made, as `SchemaChange`s, and `migrate(dry_run=True)` returns them without making them. A database created by v0.2 is upgraded the same way.
+All the changes are made in one schema transaction. TypeDB checks the schema, functions included, only at commit, so a change to the types and the function that depends on them succeed or fail together. It returns the changes it made, as `SchemaChange`s, and `migrate(dry_run=True)` returns them without making them.
 
 ## 4. Writing
 
@@ -188,9 +188,9 @@ Each public write runs in a single TypeDB write transaction:
 
 **Decision:** every write creates or bumps a per-timeline **anchor**, so that TypeDB detects concurrent writes to the same timeline and aborts one of them.
 
-**Status:** implementation is deferred to the "Later" phase (§8). Nothing else in the design depends on it. It adds one schema type and one statement per write. Until it lands:
+**Status:** implementation is deferred: it is listed under Later in §8. Nothing else in the design depends on it. It adds one schema type and one statement per write. Until it lands:
 - Races between writes that close the same version still fail at commit. TypeDB reports an isolation conflict, which the library raises as `ConcurrentWriteError` without retrying.
-- Concurrent writes into the same **gap** in valid time can leave overlapping current versions, and nothing detects this at write time. From v0.2, `fb.check()` (§6) finds them after the fact. The PoC is meant for a single writer per timeline.
+- Concurrent writes into the same **gap** in valid time can leave overlapping current versions, and nothing detects this at write time. `fb.check()` (§6) finds them after the fact. The PoC is meant for a single writer per timeline.
 
 **Why it's needed.** The overlap check in §4.2 only sees its own transaction's snapshot. Two transactions that splice the same timeline concurrently can each pass the check and still leave overlapping versions between them. TypeDB's isolation catches some of these races, but not all. We tested this on TypeDB 3.13.6 with Python driver 3.13.6 (`spikes/q1_concurrency.py`). Two write transactions were opened on the same snapshot and their writes interleaved. A committed first, then B:
 
@@ -382,7 +382,7 @@ bitemporal/
     __init__.py      TypeQL define generation, including the overlap function each schema needs
     definitions.py   reading define text, exported or generated, into one Definition per type and each function's text
     migration.py     plan_migration: a MigrationPlan of the SchemaChanges that bring a live schema in line with the model
-    introspection.py building classes from a database's schema: from_schema (v0.2)
+    introspection.py building classes from a database's schema: from_schema
     typeql/          static TypeQL (base schema, generic functions)
   _interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   _edits.py        UNSET, Add, Remove: patch values that clear a field or edit a sequence field
@@ -395,10 +395,10 @@ bitemporal/
   _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
   _writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
   _transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
-  _fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
+  _fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot
   _results.py      Version, WriteResult, Revision, BeliefChange
-  _checks.py       invariant queries, fb.check(), Violation (v0.2)
-  _cli.py          the bitemporal command: bitemporal check (v0.2)
+  _checks.py       invariant queries, fb.check(), Violation
+  _cli.py          the bitemporal command: bitemporal check
   _clock.py        Clock, SystemClock, FixedClock
   _errors.py       BitemporalError and its subclasses (below)
   _context.py      the connection, model, clock and time handling a fact base shares with its timelines
@@ -411,12 +411,15 @@ Dependencies: `typedb-driver` 3.x and Python 3.11+. `Timeline.to_pandas()` needs
 
 Testing: `_splice.py` and `_queries.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
 
-## 8. Phasing
+## 8. Status
 
-- **v0.1 (done):** model definition and schema generation; `put`, `patch`, `end` and `retract`; `get`, `history` and `audit`; the per-write overlap check; the clock guard; raw-query escape hatch; the blog scenarios passing.
-- **v0.2 (done):** `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
-- **v0.3 (done):** `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
-- **Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); `fb.purge()` for erasure (§6); async.
+**Done:**
+- Model definition and schema generation; `put`, `patch`, `end` and `retract`; `get`, `history` and `audit`; the per-write overlap check; the clock guard; raw-query escape hatch; the blog scenarios passing.
+- `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
+- `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
+- `fb.update()` and entity writes in transactions; `revisions()`; `find(valid_during=...)`; `timelines()`.
+
+**Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); `fb.purge()` for erasure (§6); async.
 
 ## 9. Deferred: performance
 
