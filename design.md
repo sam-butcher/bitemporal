@@ -91,7 +91,7 @@ Model-definition validation, done when the class is created:
 
 **`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Each one subtypes the abstract `fact-id`, so the generic overlap function can match a timeline's versions by id without knowing the fact type, and a `FactId` label can't also be an ordinary attribute anywhere in the model. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
 
-**The overlap function is generated.** `overlapping-current-facts` treats two versions as one timeline when they have the same subjects or the same `fact-id`. TypeDB rejects a function with a branch that no type in the schema can match, so the function includes only the branches the model's facts use, and `migrate()` redefines it when that changes.
+**The overlap function is generated.** `overlapping-current-facts` treats two versions as one timeline when they have the same subjects or the same `fact-id`. TypeDB rejects a function with a branch that no type in the schema can match, so the function includes only the branches that the database's fact types use. These come from the database's types, not the model's, because the function covers every fact type in the database, including those of other models sharing it. A database with no fact types has no overlap function, since neither branch would type-check, and `fb.check()` then has nothing to check. `migrate()` redefines the function when its branches change.
 
 **Only what's declared bitemporal is bitemporal.** **Decision:** entity attributes such as `Person.full_name` are ordinary TypeDB attributes. They are overwritten in place and have no history. A value only gets valid time and system time if it is declared as part of a `Fact`, in the way that post 1 turns a salary into a fact. The `Temporal[...]` sugar planned for Later (§8) is still an explicit opt-in. It generates that fact type for you.
 
@@ -101,12 +101,12 @@ Model-definition validation, done when the class is created:
 
 **Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, is identified by subjects or a `FactId`, and has the timestamps), and builds the Python class at runtime, along with classes for any entity types its roles need that the model lacks. Annotations such as `@card` and `@key` can't be queried, so it reads the database's exported schema. Only the shapes the library itself defines are accepted; anything else raises `SchemaMismatchError`. Built classes join the fact base's model, so each is built once. The string API (§5.4) uses this.
 
-`fb.migrate()` diffs the model's types, and the library's own, against the live schema, clause by clause. Types the model doesn't declare are never touched, so other applications can share the database.
+`fb.migrate()` diffs the model's types, and the library's own types and functions, against the live schema: types clause by clause, functions by their text. Types and functions the model doesn't declare are never touched, so other applications can share the database. For the same reason, an entity type's `plays` for a relation the model doesn't declare is left alone: the role belongs to that relation's model.
 - **Additive changes** are applied: new types, new `owns`, `relates` and `plays`, a looser `@card`, and removing `@abstract`. None of these can invalidate existing data.
 - **Destructive changes** are anything else: a removal, a tighter or different annotation, a new supertype or value type, or making a type abstract. If there are any, `DestructiveChangeError` lists them all and nothing changes. `allow_destructive=True` applies them, and TypeDB still refuses one that existing data violates.
-- A change the library never makes itself, such as turning an entity type into a relation type, raises `SchemaMismatchError`, to be made by hand.
+- A change the library never makes itself raises `SchemaMismatchError`, to be made by hand. Examples are turning an entity type into a relation type, turning a role into a subject or back, and removing an attribute's value type.
 
-It returns the changes it made, as `SchemaChange`s; `migrate(dry_run=True)` returns them without making them. A database created by v0.2 is upgraded the same way.
+All the changes are made in one schema transaction. TypeDB checks the schema, functions included, only at commit, so a change to the types and the function that depends on them succeed or fail together. It returns the changes it made, as `SchemaChange`s, and `migrate(dry_run=True)` returns them without making them. A database created by v0.2 is upgraded the same way.
 
 ## 4. Writing
 
@@ -367,9 +367,9 @@ bitemporal/
   values.py       checking and normalising scalar values (types, time zones, finiteness)
   records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
   model.py        Model: the entity and fact types one fact base manages
-  schema.py       TypeQL define generation, including the overlap function each model needs
-  definitions.py  reading define text, exported or generated, into one Definition per type
-  migration.py    plan_migration: the SchemaChanges that bring a live schema in line with the model
+  schema.py       TypeQL define generation, including the overlap function each schema needs
+  definitions.py  reading define text, exported or generated, into one Definition per type and each function's text
+  migration.py    plan_migration: a MigrationPlan of the SchemaChanges that bring a live schema in line with the model
   introspection.py  building classes from a database's schema: from_schema (v0.2)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   edits.py        Add, Remove: patch values that edit a sequence field
@@ -401,9 +401,9 @@ Testing: `splice.py` and `queries.py` are pure and get most of the tests (unit a
 
 ## 8. Phasing
 
-- **v0.1:** model definition and schema generation; `put`, `patch`, `end` and `retract`; `get`, `history` and `audit`; the per-write overlap check; the clock guard; raw-query escape hatch; the blog scenarios passing.
-- **v0.2:** `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
-- **v0.3:** `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
+- **v0.1 (done):** model definition and schema generation; `put`, `patch`, `end` and `retract`; `get`, `history` and `audit`; the per-write overlap check; the clock guard; raw-query escape hatch; the blog scenarios passing.
+- **v0.2 (done):** `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
+- **v0.3 (done):** `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
 - **Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); `fb.purge()` for erasure (§6); async.
 
 ## 9. Deferred: performance
