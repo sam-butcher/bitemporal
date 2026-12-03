@@ -331,6 +331,7 @@ snap.find(Employment, employer=acme)                       # "joining at a consi
 
 fb.diff(Employment, valid_at=mar25, known_at=(mar25_noon, None))   # reconciliation: what was believed then vs now
 fb.changes(system_at=apr1)                                          # audit: versions opened or closed at a system instant, of the model's fact types
+fb.revisions(since=apr1, until=may1)                                # audit log: a Revision for each system time in [since, until) that recorded something
 fb.facts_about(alex, known_at=...)                                  # every bitemporal fact alex takes part in
 ```
 

@@ -217,6 +217,11 @@ class FactBase:
         """Audit: every version, of every fact type, closed or opened at exactly ``system_at``."""
         return _searching.changes(self._ctx, system_at)
 
+    def revisions(self, *, since: datetime | None = None, until: datetime | None = None) -> list[Revision]:
+        """Audit log: a :class:`Revision` for each system time in ``[since, until)`` at which a version of one of
+        the model's fact types was opened or closed, in time order. Leave out a bound for no bound."""
+        return _searching.revisions(self._ctx, since, until)
+
     def facts_about(self, entity: Entity | Ref[Any], *, known_at: datetime | None = None) -> list[Version[Any]]:
         """Every version believed now (or at ``known_at``) of every fact the entity plays a role in."""
         return _searching.facts_about(self._ctx, entity, known_at=known_at)

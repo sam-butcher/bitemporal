@@ -1,7 +1,7 @@
 """Reads across timelines (design §5.5), on blog post 2's scenario plus a second, uncorrected employee.
 
 The blog post answers its headline questions with raw TypeQL; here the same answers come from
-``find``, ``snapshot``, ``diff``, ``changes`` and ``facts_about``.
+``find``, ``snapshot``, ``diff``, ``changes``, ``revisions`` and ``facts_about``.
 """
 
 import pytest
@@ -110,6 +110,22 @@ def test_changes_lists_everything_one_correction_recorded(scenario):
         (100.0, utc(2026, 1, 1), utc(2026, 2, 15)), (211.0, utc(2026, 2, 15), None)]
     assert fb.changes(system_at=utc(2026, 3, 15, 11)).asserted == ()
 
+
+
+def test_revisions_list_every_system_time_in_a_range(scenario):
+    fb, *_ = scenario
+    assert [(r.at, len(r.superseded), len(r.asserted)) for r in fb.revisions()] == [
+        (utc(2026, 1, 1, 9), 0, 2),  # both hires
+        (utc(2026, 3, 15, 10), 1, 2),  # the rate correction
+        (utc(2026, 4, 1, 10), 1, 2),  # the move to Globex
+        (utc(2026, 8, 1, 10), 1, 1),  # the resignation
+    ]
+    assert [r.at for r in fb.revisions(since=utc(2026, 3, 15, 10), until=utc(2026, 8, 1, 10))] == [
+        utc(2026, 3, 15, 10), utc(2026, 4, 1, 10)]  # since is included, until isn't
+    assert fb.revisions(since=utc(2026, 8, 1, 11)) == []
+    assert fb.revisions(until=utc(2026, 3, 15, 10)) == [fb.changes(system_at=utc(2026, 1, 1, 9))]
+    with pytest.raises(InvalidFactError, match="must be after"):
+        fb.revisions(since=utc(2026, 5, 1), until=utc(2026, 5, 1))
 
 def test_facts_about_an_entity(scenario):
     fb, alex, _, acme, _ = scenario

@@ -173,6 +173,14 @@ def recorded_at_pattern(at: datetime) -> str:
     return f"{{ {VERSION} has {SYSTEM_FROM} {at_literal}; }} or {{ {VERSION} has {SYSTEM_TO} {at_literal}; }};"
 
 
+def recorded_during_pattern(since: datetime | None, until: datetime | None) -> str:
+    """The version was opened or closed at a system time in ``[since, until)``; either bound may be open."""
+    bounds = "".join([f" $recorded >= {literal(since)};" if since is not None else "",
+                      f" $recorded < {literal(until)};" if until is not None else ""])
+    return (f"{{ {VERSION} has {SYSTEM_FROM} $recorded;{bounds} }} or "
+            f"{{ {VERSION} has {SYSTEM_TO} $recorded;{bounds} }};")
+
+
 def read_versions_query(fact_type: type[Fact], filter_patterns: Sequence[str],
                         player_key_labels: Sequence[str]) -> str:
     """Everything a read needs about each version of ``fact_type`` that passes every filter.

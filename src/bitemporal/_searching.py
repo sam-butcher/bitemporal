@@ -3,13 +3,15 @@ fact type changed between two system times, and everything one system time recor
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
 from . import _queries
 from ._coercion import coerce_filters
 from ._context import Context
+from ._errors import InvalidFactError
 from ._filters import Condition, resolve
 from ._reading import open_reader, read_versions
 from ._records import Entity, Fact, FactT, Ref, TimelineKey, to_ref
@@ -66,9 +68,30 @@ def changes(context: Context, system_at: datetime) -> Revision:
     """Every version closed or opened at exactly ``system_at``, across the model's fact types."""
     at = utc_instant(system_at, "system_at")
     recorded = read_versions(context, context.model.facts.values(), [_queries.recorded_at_pattern(at)])
-    return Revision(at,
-                    superseded=tuple(_in_order(version for version in recorded if version.system.end == at)),
-                    asserted=tuple(_in_order(version for version in recorded if version.system.start == at)))
+    return next(iter(_revisions(recorded, lambda time: time == at)), Revision(at, (), ()))
+
+
+def revisions(context: Context, since: datetime | None, until: datetime | None) -> list[Revision]:
+    """One :class:`Revision` for each system time in ``[since, until)`` at which a version of one of the
+    model's fact types was opened or closed, in time order. Either bound may be None, for no bound."""
+    start, end = optional_utc_instant(since, "since"), optional_utc_instant(until, "until")
+    if start is not None and end is not None and end <= start:
+        raise InvalidFactError(f"until {end.isoformat()} must be after since {start.isoformat()}")
+    recorded = read_versions(context, context.model.facts.values(), [_queries.recorded_during_pattern(start, end)])
+    return _revisions(recorded, lambda time: (start is None or start <= time) and (end is None or time < end))
+
+
+def _revisions(recorded: Iterable[Version[Any]], is_wanted: Callable[[datetime], bool]) -> list[Revision]:
+    """The versions grouped by the system times, among those ``is_wanted``, at which they were opened or closed."""
+    superseded: defaultdict[datetime, list[Version[Any]]] = defaultdict(list)
+    asserted: defaultdict[datetime, list[Version[Any]]] = defaultdict(list)
+    for version in recorded:
+        if is_wanted(version.system.start):
+            asserted[version.system.start].append(version)
+        if version.system.end is not None and is_wanted(version.system.end):
+            superseded[version.system.end].append(version)
+    return [Revision(at, tuple(_in_order(superseded[at])), tuple(_in_order(asserted[at])))
+            for at in sorted(superseded.keys() | asserted.keys())]
 
 
 def _field_filter_patterns(context: Context, fact_type: type[Fact], filters: Mapping[str, Any]) -> list[str]:
