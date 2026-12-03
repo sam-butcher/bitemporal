@@ -19,14 +19,14 @@ from . import _driver, queries, searching
 from ._context import Context
 from .checks import Violation, check_database
 from .clock import Clock, SystemClock
-from .definitions import SchemaDefinitions, parse_schema
 from .filters import Condition
-from .migration import SchemaChange, plan_migration
 from .model import Model
 from .reading import read_entity
 from .records import Entity, Fact, FactT, Ref, to_ref
 from .results import BeliefChange, Revision, Version
 from .schema import FUNCTION_NAMES, full_schema, wanted_schema
+from .schema.definitions import SchemaDefinitions, parse_schema
+from .schema.migration import SchemaChange, plan_migration
 from .timeline import TimelineHandle
 from .transaction import Transaction
 from .values import utc_instant

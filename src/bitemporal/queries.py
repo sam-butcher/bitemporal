@@ -1,7 +1,7 @@
 """The TypeQL for reading and writing data, built from Python values, references and write plans.
 
 The schema is elsewhere: ``schema.py`` generates the ``define`` queries, and the static base schema
-and functions are in ``typeql/``.
+and functions are in ``schema/typeql/``.
 """
 
 from __future__ import annotations

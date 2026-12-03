@@ -11,9 +11,9 @@ from enum import Enum
 from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver, queries
-from .definitions import parse_schema
 from .fields import BASE_FACT_LABEL
 from .schema import OVERLAP_FUNCTION
+from .schema.definitions import parse_schema
 
 
 class Invariant(Enum):

@@ -3,8 +3,8 @@
 import pytest
 
 from bitemporal import Fact, FactBase, ModelError, SchemaMismatchError
-from bitemporal.definitions import parse_schema
 from bitemporal.schema import domain_schema
+from bitemporal.schema.definitions import parse_schema
 
 from .conftest import utc
 from .test_library import MODEL, Employment, Government, Person

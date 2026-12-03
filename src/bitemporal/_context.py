@@ -12,9 +12,9 @@ from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver
 from .clock import Clock
-from .introspection import types_from_schema
 from .model import Model
 from .records import Fact, TimelineKey, coerce_identity, referenced_entities
+from .schema.introspection import types_from_schema
 from .values import utc_instant
 
 

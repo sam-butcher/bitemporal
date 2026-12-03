@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from importlib.resources import files
 
+from ..fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
+from ..model import AttributeType, Model
+from ..records import Entity, Fact
 from .definitions import Definition, SchemaDefinitions, parse_schema
-from .fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
-from .model import AttributeType, Model
-from .records import Entity, Fact
 
 OVERLAP_FUNCTION = "overlapping-current-facts"
 FUNCTION_NAMES = ("holds-as-of", "holds-at", OVERLAP_FUNCTION)
@@ -20,7 +20,7 @@ SAME_FACT_ID = "{ $a has fact-id $id; $b has fact-id $id; }"
 
 
 def _tql(name: str) -> str:
-    return files("bitemporal").joinpath("typeql", f"{name}.tql").read_text()
+    return files(__name__).joinpath("typeql", f"{name}.tql").read_text()
 
 
 def base_schema() -> str:

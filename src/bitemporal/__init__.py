@@ -20,10 +20,10 @@ from .fact_base import FactBase, Snapshot, open_driver
 from .fields import Field
 from .filters import F
 from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
-from .migration import SchemaChange
 from .model import Model
 from .records import Entity, Fact, FactId, Key, Ref, Role, Subject
 from .results import Revision, Version, WriteResult
+from .schema.migration import SchemaChange
 from .timeline import Timeline, TimelineHandle
 from .transaction import UNSET, TimelineWriter, Transaction
 

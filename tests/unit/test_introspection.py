@@ -3,10 +3,10 @@ from datetime import datetime
 import pytest
 
 from bitemporal import Entity, Fact, ModelError, SchemaMismatchError
-from bitemporal.definitions import Definition, parse_schema
 from bitemporal.fields import Cardinality, FieldKind
-from bitemporal.introspection import types_from_schema
 from bitemporal.model import Model
+from bitemporal.schema.definitions import Definition, parse_schema
+from bitemporal.schema.introspection import types_from_schema
 
 BASE = """define
 

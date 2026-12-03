@@ -1,8 +1,8 @@
 import pytest
 
 from bitemporal import DestructiveChangeError, SchemaMismatchError
-from bitemporal.definitions import parse_schema
-from bitemporal.migration import plan_migration
+from bitemporal.schema.definitions import parse_schema
+from bitemporal.schema.migration import plan_migration
 
 JOB = "relation job, relates worker as subject @card(1..1), owns name @card(1..1)"
 LIVE = f"""define
