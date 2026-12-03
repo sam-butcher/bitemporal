@@ -3,6 +3,7 @@
 from . import tql
 from .checks import Invariant, Violation
 from .clock import Clock, FixedClock, SystemClock
+from .edits import Add, Remove
 from .errors import (
                      BitemporalError,
                      ClockSkewError,
@@ -28,6 +29,7 @@ __all__ = [
     "FactBase", "open_driver", "Snapshot", "Model",
     "Entity", "Fact", "Key", "Subject", "Role", "Field", "Ref",
     "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
+    "Add", "Remove",
     "Version", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant",
     "Clock", "SystemClock", "FixedClock",
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",

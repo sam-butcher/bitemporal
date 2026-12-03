@@ -21,6 +21,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Generic, TypeVar
 
+from .edits import SequenceEdit
 from .errors import InvalidFactError, ModelError
 from .fields import (
     SUBJECT_ROLE,
@@ -356,11 +357,15 @@ class TimelineKey(Generic[FactT]):
 
 
 def referenced_entities(fact_type: type[Fact], content: Content) -> list[Ref[Any]]:
-    """Every entity that ``content`` (coerced values, by field name) refers to, in field order."""
+    """Every entity that ``content`` (coerced values or sequence edits, by field name) refers to, in field order."""
     refs: list[Ref[Any]] = []
     for name, field in fact_type.fields().items():
         value = content.get(name)
-        if field.is_role and value is not None:
+        if not field.is_role or value is None:
+            continue
+        if isinstance(value, SequenceEdit):
+            refs += value.values
+        else:
             refs += list(value) if field.cardinality is Cardinality.MANY else [value]
     return refs
 
@@ -403,4 +408,16 @@ def coerce_content(fact_type: type[Fact], content: Content, *, partial: bool) ->
         hint = f" ({sorted(subjects)} identify the timeline and can't be changed)" if subjects else ""
         raise InvalidFactError(f"{fact_type.__name__} has no content field(s) {sorted(unknown)}{hint}")
     names = content if partial else fields
-    return {name: _coerce_field(fields[name], content.get(name, _MISSING), fact_type.__name__) for name in names}
+    return {name: _coerce_content_value(fields[name], content.get(name, _MISSING), fact_type.__name__, partial)
+            for name in names}
+
+
+def _coerce_content_value(field: FieldInfo, value: Any, owner_name: str, partial: bool) -> Any:
+    if not isinstance(value, SequenceEdit):
+        return _coerce_field(field, value, owner_name)
+    field_path = f"{owner_name}.{field.python_name}"
+    if not partial:
+        raise InvalidFactError(f"{field_path}: {type(value).__name__} edits a sequence, so it can only be patched")
+    if field.cardinality is not Cardinality.MANY:
+        raise InvalidFactError(f"{field_path}: {type(value).__name__} only applies to a Sequence field")
+    return value.with_values(_coerce_many(field, value.values, field_path))

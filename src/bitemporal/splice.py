@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from .edits import SequenceEdit
 from .errors import GapError, InvalidFactError
 from .interval import Interval, UntilNextChange, ValidTo
 from .records import Content
@@ -165,10 +166,17 @@ def plan_splice(current: Sequence[CurrentVersion], change: Change, window: Inter
 def _content_after(change: Change, content: Content) -> Content | None:
     """What a version's content becomes under the change, or None if the change removes it."""
     if isinstance(change, Patch):
-        return {**content, **change.delta}
+        return _patched(content, change.delta)
     if isinstance(change, Replace):
         return change.content
     return None
+
+
+def _patched(content: Content, delta: Content) -> Content:
+    """``content`` with ``delta`` applied: each value replaces the field's, and each sequence edit
+    changes the field's elements."""
+    return {**content, **{name: value.applied_to(content[name]) if isinstance(value, SequenceEdit) else value
+                          for name, value in delta.items()}}
 
 
 def _clip(valid: Interval, window: Interval) -> Interval:

@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from bitemporal import UNTIL_NEXT_CHANGE, GapError, Interval, InvalidFactError
+from bitemporal import UNTIL_NEXT_CHANGE, Add, GapError, Interval, InvalidFactError, Remove
 from bitemporal.splice import (
     CurrentVersion,
     NewVersion,
@@ -82,6 +82,14 @@ def test_explicit_none_overrides_everything_later():
     plan = plan_splice(current, Replace({"x": 9}), Interval(day(5), None))
     assert plan.closes == ("a", "b")
     assert plan.inserts == (new(0, 5, x=1), new(5, None, x=9))
+
+
+def test_sequence_edits_apply_to_each_version_s_own_elements():
+    current = [version("a", 0, 10, tags=("x",)), version("b", 10, None, tags=("x", "y"))]
+    plan = splice(current, Patch({"tags": Add("y", "z")}), day(0), None)
+    assert plan.inserts == (new(0, 10, tags=("x", "y", "z")), new(10, None, tags=("x", "y", "z")))
+    plan = splice(current, Patch({"tags": Remove("y")}), day(0), None)
+    assert plan.closes == ("b",) and plan.inserts == (new(10, None, tags=("x",)),)  # "a" had no "y"
 
 
 def test_patching_a_gap_is_an_error_unless_skipped():

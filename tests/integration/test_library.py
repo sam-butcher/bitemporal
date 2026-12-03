@@ -8,6 +8,7 @@ import pytest
 
 from bitemporal import (
     UNSET,
+    Add,
     ClockSkewError,
     Entity,
     EntityNotFoundError,
@@ -18,6 +19,7 @@ from bitemporal import (
     InvalidFactError,
     Key,
     OverlapError,
+    Remove,
     Role,
     Subject,
 )
@@ -160,6 +162,20 @@ def test_every_value_type_round_trips(fb):
     assert sorted(v.tags) == ["a", "b"]
     assert set(v.sponsors) == {acme, globex}
     assert v.valid.start == datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_patching_sequence_fields_element_by_element(fb, clock):
+    club = fb.insert(Club(club_id="c"))
+    acme, globex = fb.insert(Company(name="Acme")), fb.insert(Company(name="Globex"))
+    reading = fb.timeline(Reading, club=club)
+    reading.put(text="t", count=1, ratio=1.0, flag=True, amount=Decimal(1), on=date(2026, 1, 1),
+                at=utc(2026, 1, 1), tags=["a"], sponsors=[acme], valid_from=utc(2026, 1, 1))
+    clock.advance(timedelta(hours=1))
+    reading.patch(tags=Add("b"), sponsors=Remove(acme), valid_from=utc(2026, 2, 1))
+    clock.advance(timedelta(hours=1))
+    reading.patch(sponsors=Add(globex), valid_from=utc(2026, 3, 1))
+    assert [(sorted(v.tags), v.sponsors) for v in reading.history()] == [
+        (["a"], (acme,)), (["a", "b"], ()), (["a", "b"], (globex,))]
 
 
 def test_times_must_be_aware_datetimes(fb):

@@ -362,6 +362,7 @@ bitemporal/
   schema.py       TypeQL define generation, migrate/diff (v0.3)
   introspection.py  building classes from a database's schema: from_schema (v0.2)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
+  edits.py        Add, Remove: patch values that edit a sequence field
   splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   queries.py      every TypeQL query the library sends; literal formatting
   reading.py      reading entities, and versions of any fact type through filter stages, and decoding them

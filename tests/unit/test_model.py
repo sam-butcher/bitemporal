@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from bitemporal import Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Role, Subject
+from bitemporal import Add, Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Remove, Role, Subject
 from bitemporal.fields import Cardinality, FieldKind, class_label
 from bitemporal.records import coerce_content, coerce_subjects
 
@@ -30,6 +30,11 @@ class Charity(Organisation):
 
 class Government(Entity):
     name: Key[str]
+
+
+class Contacts(Fact):
+    person: Subject[Person]
+    emails: Sequence[str]
 
 
 class Employment(Fact):
@@ -120,6 +125,16 @@ def test_abstract_entities_have_no_refs_or_instances():
         Organisation.ref("X")
     with pytest.raises(InvalidFactError, match="abstract"):
         Organisation(name="X")
+
+
+def test_sequence_edits_are_checked_like_the_elements_they_carry():
+    assert coerce_content(Contacts, {"emails": Add("a@x", "a@x")}, partial=True) == {"emails": Add("a@x")}
+    with pytest.raises(InvalidFactError, match="only applies to a Sequence"):
+        coerce_content(Employment, {"note": Add("x")}, partial=True)
+    with pytest.raises(InvalidFactError, match="can only be patched"):
+        coerce_content(Contacts, {"emails": Add("a@x")}, partial=False)
+    with pytest.raises(InvalidFactError, match="expected str"):
+        coerce_content(Contacts, {"emails": Remove(3)}, partial=True)
 
 
 def test_coerce_subjects_and_content():
