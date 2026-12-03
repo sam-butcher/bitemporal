@@ -5,7 +5,7 @@ from __future__ import annotations
 from importlib.resources import files
 
 from .fields import FACT_ID_LABEL, VALUE_TYPES, FieldKind
-from .model import Model
+from .model import AttributeType, Model
 from .records import Entity, Fact
 
 FUNCTION_NAMES = ("holds-as-of", "holds-at", "overlapping-current-facts")
@@ -101,15 +101,15 @@ def _fact_definition(fact: type[Fact]) -> str:
     return ",\n    ".join(clauses) + ";"
 
 
-def _attribute_definition(label: str, value_type: type, is_fact_id: bool) -> str:
-    supertype = f" sub {FACT_ID_LABEL}" if is_fact_id else ""
-    return f"attribute {label}{supertype}, value {VALUE_TYPES[value_type]};"
+def _attribute_definition(label: str, attribute: AttributeType) -> str:
+    supertype = f" sub {FACT_ID_LABEL}" if attribute.is_fact_id else ""
+    return f"attribute {label}{supertype}, value {VALUE_TYPES[attribute.value_type]};"
 
 
 def domain_schema(model: Model) -> str:
     """The ``define`` for the model's own attribute, entity and fact types."""
-    attributes = "\n  ".join(_attribute_definition(label, value_type, label in model.fact_id_labels)
-                              for label, value_type in sorted(model.attributes.items()))
+    attributes = "\n  ".join(_attribute_definition(label, attribute)
+                              for label, attribute in sorted(model.attributes.items()))
     plays = _plays(model)
     blocks = [attributes] if attributes else []
     blocks += [_entity_definition(entity, plays[entity]) for _, entity in sorted(model.entities.items())]

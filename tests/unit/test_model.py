@@ -19,8 +19,11 @@ from bitemporal import (
     Role,
     Subject,
 )
-from bitemporal.fields import Cardinality, FieldKind, class_label
+from bitemporal.definitions import parse_definitions
+from bitemporal.fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
+from bitemporal.model import AttributeType
 from bitemporal.records import coerce_content, coerce_identity
+from bitemporal.schema import base_schema
 
 
 class Person(Entity):
@@ -193,7 +196,7 @@ def test_model_collects_players_and_supertypes():
     m = Model([Employment, Company, Charity])
     assert set(m.entities) == {"person", "organisation", "company", "charity", "government"}
     assert m.facts == {"employment": Employment}
-    assert m.attributes["daily-rate"] is float
+    assert m.attributes["daily-rate"] == AttributeType(float, is_fact_id=False)
     assert m.fact_type("employment") is Employment
     with pytest.raises(ModelError, match="no fact type 'Employment'"):  # TypeQL labels only
         m.fact_type("Employment")
@@ -219,8 +222,12 @@ def test_a_fact_id_label_cannot_also_be_ordinary_content():
         payer: Subject[Person]
         trade_id: str
 
-    with pytest.raises(ModelError, match="'trade-id' is a FactId"):
+    with pytest.raises(ModelError, match=r"'trade-id' is .*FactId\[str\].*TypeQL attribute types are global"):
         Model([Trade, Settlement])
+
+
+def test_the_reserved_labels_are_the_base_schema_s_types():
+    assert set(parse_definitions(base_schema())) == RESERVED_LABELS
 
 
 def test_model_rejects_label_clashes():

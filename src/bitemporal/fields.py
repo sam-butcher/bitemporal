@@ -36,6 +36,8 @@ TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
 BASE_FACT_LABEL = "bitemporal-fact"
 FACT_ID_LABEL = "fact-id"
 SUBJECT_ROLE = "subject"
+RESERVED_LABELS = frozenset({*TIMESTAMP_LABELS, BASE_FACT_LABEL, FACT_ID_LABEL})
+"""The types the base schema defines. Type labels are global in TypeQL, so no model type can use them."""
 
 
 class FieldKind(Enum):
