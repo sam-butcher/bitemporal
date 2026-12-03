@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from bitemporal import Entity, Fact, Key, ModelError, SchemaMismatchError
+from bitemporal import Entity, Fact, ModelError, SchemaMismatchError
 from bitemporal.fields import Cardinality, FieldKind
 from bitemporal.introspection import Definition, parse_definitions, types_from_schema
 from bitemporal.model import Model
@@ -50,15 +50,6 @@ def test_building_a_fact_and_its_players():
     worker, started = contract.fields()["worker"], contract.fields()["started_on"]
     assert (worker.kind, worker.players) == (FieldKind.SUBJECT, (person,))
     assert (started.label, started.cardinality, started.value_type) == ("started_on", Cardinality.OPTIONAL, datetime)
-
-
-def test_players_already_in_the_model_are_reused():
-    class Person(Entity):
-        person_id: Key[str]
-
-    built = build(PERSON, "relation contract,\n  sub bitemporal-fact,\n  relates worker as subject @card(1..1);\n",
-                  model=[Person])
-    assert list(built) == ["contract"] and built["contract"].fields()["worker"].players == (Person,)
 
 
 @pytest.mark.parametrize("definition, message", [

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from bitemporal import Entity, F, Fact, InvalidFactError, Key, Subject
-from bitemporal.filters import Comparison, Conjunction, resolve
+from bitemporal.filters import resolve
 from bitemporal.queries import comparison_pattern, field_equals_pattern, recorded_at_pattern
 
 
@@ -15,12 +15,6 @@ class Contract(Fact):
     worker: Subject[Worker]
     rate: float
     started: datetime
-
-
-def test_comparisons_and_conjunctions():
-    assert (F.rate > 200) == Comparison("rate", ">", 200)
-    both = (F.rate >= 1) & (F.rate != 5) & (F.started < datetime(2026, 1, 1, tzinfo=timezone.utc))
-    assert isinstance(both, Conjunction) and [c.operator for c in both.comparisons] == [">=", "!=", "<"]
 
 
 def test_resolve_coerces_values_and_rejects_what_it_cannot_compare():

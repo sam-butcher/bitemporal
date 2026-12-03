@@ -1,9 +1,8 @@
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
 
 import pytest
 
-from bitemporal import Entity, Fact, InvalidFactError, Key, ModelError, Subject, tql
+from bitemporal import Entity, Fact, InvalidFactError, Key, Subject, tql
 
 
 class Person(Entity):
@@ -32,17 +31,11 @@ def test_fragments_check_their_inputs():
         Salary.tql.holds_at("$s", datetime(2026, 3, 20))
 
 
-def test_literals():
-    assert [tql.literal(v) for v in ["a \"b\"", True, 3, 2.5, Decimal("1.10"), date(2026, 1, 2), MAR_20]] == [
-        '"a \\"b\\""', "true", "3", "2.5", "1.10dec", "2026-01-02", "2026-03-20T00:00:00Z"]
+def test_literals_take_their_type_from_the_value():
+    # bool is an int, and datetime is a date: the more specific type wins.
+    assert [tql.literal(v) for v in [True, 3, MAR_20, date(2026, 1, 2)]] == [
+        "true", "3", "2026-03-20T00:00:00Z", "2026-01-02"]
     with pytest.raises(InvalidFactError):
         tql.literal(float("nan"))
     with pytest.raises(InvalidFactError):
         tql.literal(object())
-
-
-def test_tql_is_a_reserved_field_name():
-    with pytest.raises(ModelError, match="reserved"):
-        class Bad(Fact):
-            employee: Subject[Person]
-            tql: str

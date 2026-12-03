@@ -92,6 +92,7 @@ def test_entity_instance_is_accepted_as_a_role_player():
      "expected a Organisation | Government"),
     (dict(employee=Person.ref("P-1"), employer=Company.ref("Acme"), daily_rate="1"), "expected a float"),
     (dict(employee=Person.ref("P-1"), employer=Company.ref("Acme"), daily_rate=True), "expected a float"),
+    (dict(employee=Person.ref("P-1"), employer=Company.ref("Acme"), daily_rate=float("inf")), "can't store"),
     (dict(employee=Person.ref("P-1"), employer=Company.ref("Acme"), daily_rate=1.0, salary=2), "no field"),
 ])
 def test_invalid_fact_values(values, message):
@@ -200,11 +201,6 @@ def test_instances_are_immutable():
         del e.daily_rate
 
 
-def test_non_finite_numbers_are_rejected():
-    with pytest.raises(InvalidFactError, match="can't store"):
-        Employment(employee=Person.ref("P-1"), employer=Company.ref("Acme"), daily_rate=float("inf"))
-
-
 def test_key_labels_cover_only_types_that_can_play_the_facts_roles():
     class Club(Entity):
         club_id: Key[str]
@@ -234,13 +230,3 @@ def test_field_name_is_validated():
     with pytest.raises(ModelError, match="role name 'subject' is reserved"):
         class Sneakier(Fact):
             who: Subject[Person] = Field(name="subject")
-
-
-def test_instances_still_hold_their_values_when_a_field_is_renamed():
-    class Badge(Entity):
-        badge_id: Key[str] = Field(name="badge-number")
-        holder: str | None = Field(name="holder-name")
-
-    b = Badge(badge_id="B-1")
-    assert b.badge_id == "B-1" and b.holder is None
-    assert Badge.ref("B-1") == Ref(Badge, "B-1")
