@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Any, Literal, overload
 
 from typedb.driver import (
-    ConceptRow,
     Credentials,
     Driver,
     DriverOptions,
@@ -22,10 +20,10 @@ from . import _driver, queries, searching
 from ._context import Context
 from .checks import Violation, check_database
 from .clock import Clock, SystemClock
-from .errors import EntityNotFoundError
 from .filters import Condition
 from .model import Model
-from .records import Entity, Fact, FactT, Ref, stored_value, to_ref
+from .reading import read_entity
+from .records import Entity, Fact, FactT, Ref, to_ref
 from .results import BeliefChange, Revision, Version
 from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
 from .timeline import TimelineHandle
@@ -141,23 +139,7 @@ class FactBase:
 
     def load(self, ref: Ref[Any]) -> Entity:
         """Fetch an entity's attributes."""
-        with self._ctx.transaction(TransactionType.READ) as tx:
-            rows = list(tx.query(queries.load_entity_query(ref)).resolve().as_concept_rows())
-        if not rows:
-            raise EntityNotFoundError(f"{ref!r} does not exist")
-        return self._entity_from_rows(rows)
-
-    def _entity_from_rows(self, rows: list[ConceptRow]) -> Entity:
-        entity_type = self.model.entity_type(rows[0].get("t").get_label())
-        fields = entity_type.fields()
-        fields_by_label = {field.label: field for field in fields.values()}
-        values: dict[str, list[Any]] = defaultdict(list)
-        for row in rows:
-            attribute = row.get("a")
-            field = fields_by_label.get(attribute.get_type().get_label())
-            if field is not None:
-                values[field.python_name].append(_driver.from_driver_value(attribute.get_value()))
-        return entity_type(**{name: stored_value(fields[name], found) for name, found in values.items()})
+        return read_entity(self._ctx, ref)
 
     # ------------------------------------------------------------------ facts
 

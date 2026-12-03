@@ -1,4 +1,5 @@
-"""Reading versions of any fact type: running the read query and decoding its rows into :class:`Version`s."""
+"""Reading from the database: running read queries and decoding their rows into entities and
+:class:`Version`s."""
 
 from __future__ import annotations
 
@@ -13,11 +14,35 @@ from typedb.driver import ConceptRow, Transaction, TransactionType
 
 from . import _driver, queries
 from ._context import Context
+from .errors import EntityNotFoundError
 from .fields import FieldInfo
 from .interval import Interval
 from .model import Model
-from .records import Fact, FactT, Ref, stored_value
+from .records import Entity, Fact, FactT, Ref, stored_value
 from .results import Version
+
+
+def read_entity(context: Context, ref: Ref[Any]) -> Entity:
+    """The entity ``ref`` refers to, with the attributes its type declares."""
+    with context.transaction(TransactionType.READ) as tx:
+        rows = _driver.rows(tx, queries.load_entity_query(ref))
+    if not rows:
+        raise EntityNotFoundError(f"{ref!r} does not exist")
+    return _build_entity(context.model, rows)
+
+
+def _build_entity(model: Model, rows: Sequence[ConceptRow]) -> Entity:
+    """An entity from the rows of :func:`~.queries.load_entity_query`: its concrete type, and each attribute."""
+    entity_type = model.entity_type(rows[0].get("t").get_label())
+    fields_by_label = {field.label: field for field in entity_type.fields().values()}
+    values: defaultdict[str, list[Any]] = defaultdict(list)
+    for row in rows:
+        attribute = row.get("a")
+        field = fields_by_label.get(attribute.get_type().get_label())
+        if field is not None:
+            values[field.python_name].append(_driver.from_driver_value(attribute.get_value()))
+    fields = entity_type.fields()
+    return entity_type(**{name: stored_value(fields[name], found) for name, found in values.items()})
 
 
 @contextmanager
