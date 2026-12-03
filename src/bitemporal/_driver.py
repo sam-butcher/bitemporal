@@ -21,7 +21,7 @@ _CODE = re.compile(r"\[([A-Z]+[0-9]+)\]")
 
 
 def _error_codes(error: BaseException) -> set[str]:
-    """Every TypeDB error code in an exception's message, including those of its causes."""
+    """Every TypeDB error code in an exception's message."""
     return set(_CODE.findall(str(error)))
 
 

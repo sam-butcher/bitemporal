@@ -21,10 +21,6 @@ class Interval:
         if self.end is not None and self.end <= self.start:
             raise InvalidFactError(f"interval end {self.end} must be after its start {self.start}")
 
-    @property
-    def is_open(self) -> bool:
-        return self.end is None
-
     def contains(self, t: datetime) -> bool:
         return self.start <= t and (self.end is None or t < self.end)
 

@@ -1,7 +1,7 @@
-"""Every TypeQL query the library sends, built from Python values, references and write plans.
+"""The TypeQL for reading and writing data, built from Python values, references and write plans.
 
-No other module writes TypeQL: the static schema and functions are in ``tql/``, and everything
-else is built here.
+The schema is elsewhere: ``schema.py`` generates the ``define`` queries, and the static base schema
+and functions are in ``typeql/``.
 """
 
 from __future__ import annotations

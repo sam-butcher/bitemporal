@@ -118,10 +118,11 @@ class TimelineHandle(Generic[FactT]):
 
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[FactT] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
-        known = optional_utc_instant(known_at, "known_at")
-        versions = self._read(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
+        valid_instant = utc_instant(valid_at, "valid_at")
+        versions = self._read(queries.holds_pattern(valid_instant, optional_utc_instant(known_at, "known_at")))
         if len(versions) > 1:
-            raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
+            raise OverlapError(f"{len(versions)} versions hold at {valid_instant.isoformat()}; "
+                               f"the timeline is corrupt")
         return versions[0] if versions else None
 
     def history(self, *, known_at: datetime | None = None) -> Timeline[FactT]:

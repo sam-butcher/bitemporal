@@ -37,7 +37,6 @@ BASE_FACT_LABEL = "bitemporal-fact"
 SUBJECT_ROLE = "subject"
 
 
-
 class FieldKind(Enum):
     KEY = "key"
     ATTRIBUTE = "attribute"

@@ -142,8 +142,8 @@ def _coerce_one(field: FieldInfo, value: Any, field_path: str) -> Any:
     return ref
 
 
-def _coerce_field(field: FieldInfo, value: Any, owner: str) -> Any:
-    field_path = f"{owner}.{field.python_name}"
+def _coerce_field(field: FieldInfo, value: Any, owner_name: str) -> Any:
+    field_path = f"{owner_name}.{field.python_name}"
     absent = value is _MISSING or value is None
     if field.cardinality is Cardinality.ONE:
         if absent:
