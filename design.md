@@ -362,15 +362,15 @@ bitemporal/
   schema.py       TypeQL define generation, migrate/diff (v0.3)
   introspection.py  building classes from a database's schema: from_schema (v0.2)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
-  splice.py       Replace, Patch, Retract, UNSET; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
+  splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   queries.py      every TypeQL query the library sends; literal formatting
-  reading.py      reading versions of any fact type through filter stages, and decoding them
+  reading.py      reading entities, and versions of any fact type through filter stages, and decoding them
   filters.py      F and where= conditions: comparisons on a fact's attributes
   tql.py          TypeQL fragments for your own queries: Employment.tql, tql.literal
   searching.py    reads across timelines: find, facts_about, diff, changes
   timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
   writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
-  transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
+  transaction.py  Transaction, TimelineWriter, UNSET: several writes with one system time and one commit
   fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
   results.py      Version, WriteResult, Revision, BeliefChange
   checks.py       invariant queries, fb.check(), Violation (v0.2)
