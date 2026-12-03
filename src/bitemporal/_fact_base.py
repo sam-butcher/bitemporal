@@ -127,6 +127,10 @@ class FactBase:
                 tx.commit()
         return list(plan.changes)
 
+    def _fact_type(self, label: str) -> type[Fact]:
+        """The fact type with TypeQL label ``label``, for :meth:`Fact.from_schema`."""
+        return self._ctx.fact_type(label)
+
     # ------------------------------------------------------------------ entities
 
     def insert(self, entity: Entity) -> Ref[Any]:

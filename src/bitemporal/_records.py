@@ -339,7 +339,7 @@ class Fact(_Record):
         """The fact type with TypeQL label ``label`` in ``fact_base``: its model's class, or else one built
         from the database's schema and kept in the fact base's model. Raises :class:`SchemaMismatchError`
         if the type isn't one this library could have defined."""
-        return fact_base._ctx.fact_type(label)
+        return fact_base._fact_type(label)
 
     def __init_subclass__(cls, *, label: str | None = None, **kwargs: Any):
         if any(issubclass(b, Fact) and b is not Fact for b in cls.__bases__):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import datetime
 from types import TracebackType
@@ -16,6 +17,7 @@ from ._context import Context
 from ._errors import InvalidFactError
 from ._fields import Cardinality, FieldInfo
 from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
+from ._model import Model
 from ._records import Content, Fact, FactT, TimelineKey
 from ._results import WriteResult
 from ._splice import Change, OnGap, Patch, Replace, Retract, values_written
@@ -83,23 +85,15 @@ class Transaction:
     def timeline(self, fact_type: str, **identity: Any) -> TimelineWriter[Fact]: ...
     def timeline(self, fact_type: type[Fact] | str, **identity: Any) -> TimelineWriter[Any]:
         """The writes to one fact's timeline, given its identity: ``employee=alex``."""
-        return TimelineWriter(self, self._ctx.timeline_key(fact_type, identity))
-
-    def _apply_change(self, timeline: TimelineKey[Any], change: Change, valid_from: datetime | None,
-                     valid_to: ValidTo) -> WriteResult:
-        """Plan ``change`` to ``timeline``. It is written when the transaction commits."""
-        self._check_entities_in_model(timeline.fact_type, change)
-        return self._changes_to(timeline).apply(change, valid_from, valid_to)
+        timeline = self._ctx.timeline_key(fact_type, identity)
+        return TimelineWriter(timeline, self._ctx.model, lambda: self._changes_to(timeline))
 
     def _changes_to(self, timeline: TimelineKey[Any]) -> TimelineChanges:
+        """The timeline's changes so far. Its current versions are read when it's first written."""
         if timeline not in self._changes:
             self._changes[timeline] = TimelineChanges.start(
                 self._require_open(), self._ctx.model, timeline, self.system_time)
         return self._changes[timeline]
-
-    def _check_entities_in_model(self, fact_type: type[Fact], change: Change) -> None:
-        for ref in referenced_entities(fact_type, values_written(change)):
-            self._ctx.model.check_entity(ref.type)
 
     def _commit(self) -> None:
         tx = self._require_open()
@@ -116,9 +110,10 @@ class Transaction:
 class TimelineWriter(Generic[FactT]):
     """The writes to one fact's timeline within a :class:`Transaction`."""
 
-    def __init__(self, transaction: Transaction, timeline: TimelineKey[FactT]):
-        self._transaction = transaction
+    def __init__(self, timeline: TimelineKey[FactT], model: Model, changes: Callable[[], TimelineChanges]):
         self._timeline = timeline
+        self._model = model
+        self._changes = changes
 
     @property
     def fact_type(self) -> type[FactT]:
@@ -175,8 +170,11 @@ class TimelineWriter(Generic[FactT]):
 
     def _apply(self, change: Change, valid_from: datetime | None,
                valid_to: datetime | UntilNextChange | None) -> WriteResult:
+        """Plan ``change``. It is written when the transaction commits."""
+        for ref in referenced_entities(self.fact_type, values_written(change)):
+            self._model.check_entity(ref.type)
         start = optional_utc_instant(valid_from, "valid_from")
-        return self._transaction._apply_change(self._timeline, change, start, _valid_to_instant(valid_to))
+        return self._changes().apply(change, start, _valid_to_instant(valid_to))
 
 
 def _valid_to_instant(valid_to: datetime | UntilNextChange | None) -> ValidTo:

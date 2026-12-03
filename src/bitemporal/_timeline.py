@@ -117,24 +117,26 @@ class TimelineHandle(Generic[FactT]):
             **content: Any) -> WriteResult:
         """Replace over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.put`."""
         with Transaction(self._ctx) as tx:
-            return TimelineWriter(tx, self._timeline).put(valid_from=valid_from, valid_to=valid_to, **content)
+            return self._writer(tx).put(valid_from=valid_from, valid_to=valid_to, **content)
 
     def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
               on_gap: OnGap = "error", **delta: Any) -> WriteResult:
         """Patch over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.patch`."""
         with Transaction(self._ctx) as tx:
-            writer = TimelineWriter(tx, self._timeline)
-            return writer.patch(valid_from=valid_from, valid_to=valid_to, on_gap=on_gap, **delta)
+            return self._writer(tx).patch(valid_from=valid_from, valid_to=valid_to, on_gap=on_gap, **delta)
 
     def end(self, at: datetime) -> WriteResult:
         """End the fact at ``at``, committed at once. See :meth:`TimelineWriter.end`."""
         with Transaction(self._ctx) as tx:
-            return TimelineWriter(tx, self._timeline).end(at)
+            return self._writer(tx).end(at)
 
     def retract(self, *, valid_from: datetime | None = None, valid_to: datetime | None = None) -> WriteResult:
         """Retract over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.retract`."""
         with Transaction(self._ctx) as tx:
-            return TimelineWriter(tx, self._timeline).retract(valid_from=valid_from, valid_to=valid_to)
+            return self._writer(tx).retract(valid_from=valid_from, valid_to=valid_to)
+
+    def _writer(self, tx: Transaction) -> TimelineWriter[FactT]:
+        return tx.timeline(self.fact_type, **self._timeline.identity)
 
     # ------------------------------------------------------------------ reads
 
