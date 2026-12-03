@@ -33,5 +33,9 @@ class SchemaMismatchError(ModelError):
     """A type in the database's schema isn't one this library could have defined, so no class can be built for it."""
 
 
+class DestructiveChangeError(BitemporalError):
+    """``migrate()`` found schema changes that could invalidate existing data, and wasn't told to make them."""
+
+
 class ConcurrentWriteError(BitemporalError):
     """TypeDB rejected the commit because a concurrent transaction changed the same data."""

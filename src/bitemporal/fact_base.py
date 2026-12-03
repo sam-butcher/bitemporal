@@ -20,7 +20,10 @@ from . import _driver, queries, searching
 from ._context import Context
 from .checks import Violation, check_database
 from .clock import Clock, SystemClock
+from .definitions import parse_definitions
+from .errors import DestructiveChangeError
 from .filters import Condition
+from .migration import SchemaChange, migration_queries, plan_migration
 from .model import Model
 from .reading import read_entity
 from .records import Entity, Fact, FactT, Ref, to_ref
@@ -101,16 +104,35 @@ class FactBase:
         """The full TypeQL schema the library defines for this model."""
         return full_schema(self.model)
 
-    def migrate(self) -> None:
-        """Create the database if needed and define the schema. Safe to run repeatedly.
+    def migrate(self, *, allow_destructive: bool = False, dry_run: bool = False) -> list[SchemaChange]:
+        """Bring the database's schema in line with the model, creating the database if needed. Safe to
+        run repeatedly. Returns the schema changes, which ``dry_run=True`` only plans.
 
-        Only additive changes are supported: a destructive change fails in TypeDB.
+        The model's types and the library's own are compared with the database's, clause by clause; other
+        types are never touched. Additive changes are made. If any change is destructive, meaning it could
+        invalidate existing data, :class:`DestructiveChangeError` lists them all and nothing is changed,
+        unless ``allow_destructive=True``. TypeDB still refuses a change that existing data violates.
         """
+        changes = self._planned_migration()
+        if dry_run:
+            return changes
+        destructive = [change for change in changes if change.is_destructive]
+        if destructive and not allow_destructive:
+            raise DestructiveChangeError(
+                "these changes could invalidate existing data; pass allow_destructive=True to make them:\n  "
+                + "\n  ".join(map(str, destructive)))
         if not self.driver.databases.contains(self.database):
             self.driver.databases.create(self.database)
-        self._run_schema_queries(base_schema(), domain_schema(self.model))
+        if changes:
+            self._run_schema_queries(*migration_queries(changes))
         for name in FUNCTION_NAMES:
             self._define_or_redefine_function(name)
+        return changes
+
+    def _planned_migration(self) -> list[SchemaChange]:
+        live = (parse_definitions(_driver.type_schema(self.driver, self.database))
+                if self.driver.databases.contains(self.database) else {})
+        return plan_migration(live, parse_definitions(base_schema() + domain_schema(self.model)))
 
     def _define_or_redefine_function(self, name: str) -> None:
         try:

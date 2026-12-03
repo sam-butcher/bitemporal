@@ -17,7 +17,7 @@ The library uses the schema from blog post 2 unchanged. A later phase adds one k
 (`valid-from`, `valid-to`, `system-from`, `system-to`) and a `subject` role. 
 A concrete fact type subtypes it. Roles that **identify** the fact specialise `subject`. 
 The other roles and the attributes are **versioned content**. 
-All the versions of a fact that share the same subjects make up one **timeline**. 
+All the versions of a fact that share the same identity (the same subjects, or the same `FactId`) make up one **timeline**. 
 Versions are never deleted. A write closes versions in system time and inserts new ones. 
 Intervals are half-open, `[from, to)`. A missing `-to` means "open". An `Interval` is always a span that could be stored on a version: it has a start, and its end, if any, is after its start.
 Every time passed to the library must be a timezone-aware `datetime`. Naive datetimes and bare `date`s are rejected. All four timestamps are stored as `datetime-tz`.
@@ -99,9 +99,14 @@ Model-definition validation, done when the class is created:
 
 **Instances are immutable.** Entity and fact instances can't be changed after creation: a fact changes by writing a new version, and an entity by inserting it again.
 
-**Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, has at least one subject, and has the timestamps), and builds the Python class at runtime, along with classes for any entity types its roles need that the model lacks. Annotations such as `@card` and `@key` can't be queried, so it reads the database's exported schema. Only the shapes the library itself defines are accepted; anything else raises `SchemaMismatchError`. Built classes join the fact base's model, so each is built once. The string API (§5.4) uses this.
+**Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, is identified by subjects or a `FactId`, and has the timestamps), and builds the Python class at runtime, along with classes for any entity types its roles need that the model lacks. Annotations such as `@card` and `@key` can't be queried, so it reads the database's exported schema. Only the shapes the library itself defines are accepted; anything else raises `SchemaMismatchError`. Built classes join the fact base's model, so each is built once. The string API (§5.4) uses this.
 
-`fb.migrate()` diffs the model against the live schema. It applies additive changes and refuses destructive ones unless `allow_destructive=True`.
+`fb.migrate()` diffs the model's types, and the library's own, against the live schema, clause by clause. Types the model doesn't declare are never touched, so other applications can share the database.
+- **Additive changes** are applied: new types, new `owns`, `relates` and `plays`, a looser `@card`, and removing `@abstract`. None of these can invalidate existing data.
+- **Destructive changes** are anything else: a removal, a tighter or different annotation, a new supertype or value type, or making a type abstract. If there are any, `DestructiveChangeError` lists them all and nothing changes. `allow_destructive=True` applies them, and TypeDB still refuses one that existing data violates.
+- A change the library never makes itself, such as turning an entity type into a relation type, raises `SchemaMismatchError`, to be made by hand.
+
+It returns the changes it made, as `SchemaChange`s; `migrate(dry_run=True)` returns them without making them. A database created by v0.2 is upgraded the same way.
 
 ## 4. Writing
 
@@ -362,7 +367,9 @@ bitemporal/
   values.py       checking and normalising scalar values (types, time zones, finiteness)
   records.py      Ref, the Key, Subject and Role markers, Entity, FactId, Fact (immutable, on a shared base); validating identity and content
   model.py        Model: the entity and fact types one fact base manages
-  schema.py       TypeQL define generation, migrate/diff (v0.3)
+  schema.py       TypeQL define generation, including the overlap function each model needs
+  definitions.py  reading define text, exported or generated, into one Definition per type
+  migration.py    plan_migration: the SchemaChanges that bring a live schema in line with the model
   introspection.py  building classes from a database's schema: from_schema (v0.2)
   interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
   edits.py        Add, Remove: patch values that edit a sequence field
@@ -386,9 +393,9 @@ bitemporal/
   typeql/         static TypeQL (base schema, generic functions)
 ```
 
-Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError` and `SchemaMismatchError` (for `from_schema`, v0.2). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
+Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError`, `SchemaMismatchError` (a schema the library can't read or change), and `DestructiveChangeError` (from `migrate()`). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
 
-Dependencies: `typedb-driver` 3.x and Python 3.11+. The pandas integration will be an optional extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
+Dependencies: `typedb-driver` 3.x and Python 3.11+. `Timeline.to_pandas()` needs the optional `pandas` extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
 
 Testing: `splice.py` and `queries.py` are pure and get most of the tests (unit and property-based). The integration suite runs against TypeDB in Docker and replays the scenarios from both blog posts, asserting the six-row tables and the answers to every query in them. Those posts become the acceptance tests.
 
