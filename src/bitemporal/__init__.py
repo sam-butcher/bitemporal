@@ -1,6 +1,7 @@
 """Enforced bitemporal facts on TypeDB, without writing TypeQL."""
 
 import inspect as _inspect
+from types import FunctionType as _FunctionType
 
 from . import tql
 from ._checks import Invariant, Violation
@@ -41,15 +42,17 @@ __all__ = [
 ]
 
 
-def _name_from_here(cls: type) -> None:
-    """Name ``cls`` by this module, so tracebacks and reprs read ``bitemporal.OverlapError`` rather than a
-    private path. Its annotations are resolved first, in the module that defines them: they're strings, and
-    ``typing.get_type_hints`` resolves strings in the module that ``__module__`` names."""
-    cls.__annotations__ = _inspect.get_annotations(cls, eval_str=True)
-    cls.__module__ = __name__
+def _name_from_here(public: type | _FunctionType) -> None:
+    """Name ``public`` by this module, so tracebacks, reprs and ``help()`` read ``bitemporal.OverlapError``
+    rather than a private path. A class's annotations are resolved first, in the module that defines them:
+    they're strings, and ``typing.get_type_hints`` resolves a class's strings in the module that
+    ``__module__`` names. A function's are resolved in its ``__globals__``, so they need nothing."""
+    if isinstance(public, type):
+        public.__annotations__ = _inspect.get_annotations(public, eval_str=True)
+    public.__module__ = __name__
 
 
 for _name in __all__:
-    if isinstance(globals()[_name], type):
+    if isinstance(globals()[_name], (type, _FunctionType)):
         _name_from_here(globals()[_name])
 del _name
