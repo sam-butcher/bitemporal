@@ -379,7 +379,7 @@ bitemporal/
     introspection.py building classes from a database's schema: from_schema (v0.2)
     typeql/          static TypeQL (base schema, generic functions)
   _interval.py     Interval, half-open arithmetic, UNTIL_NEXT_CHANGE
-  _edits.py        Add, Remove: patch values that edit a sequence field
+  _edits.py        UNSET, Add, Remove: patch values that clear a field or edit a sequence field
   _splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   _queries.py      every TypeQL query the library sends; literal formatting
   _reading.py      reading entities, and versions of any fact type through filter stages, and decoding them
@@ -387,7 +387,7 @@ bitemporal/
   _searching.py    reads across timelines: find, facts_about, diff, changes
   _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
   _writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
-  _transaction.py  Transaction, TimelineWriter, UNSET: several writes with one system time and one commit
+  _transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
   _fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot (v0.2)
   _results.py      Version, WriteResult, Revision, BeliefChange
   _checks.py       invariant queries, fb.check(), Violation (v0.2)

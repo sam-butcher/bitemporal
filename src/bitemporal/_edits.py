@@ -1,4 +1,5 @@
-"""Patch values that edit a sequence field rather than replace it (design §4.1).
+"""Patch values that do more than set a field (design §4.1): ``UNSET`` clears it, and ``Add`` and ``Remove``
+edit a sequence field rather than replace it.
 
 ``emp.patch(skills=Add("rust"), tags=Remove("temp"), valid_from=...)`` changes each version the patch
 covers relative to that version's own elements, so versions with different sequences keep their
@@ -8,6 +9,15 @@ differences. As everywhere, a sequence's elements stay distinct and sorted.
 from __future__ import annotations
 
 from typing import Any
+
+
+class _Unset:
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
+"""Patch value that clears an optional field (or empties a sequence field)."""
 
 
 class SequenceEdit:

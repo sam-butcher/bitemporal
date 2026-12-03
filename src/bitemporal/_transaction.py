@@ -14,6 +14,7 @@ from typedb.driver import TransactionType
 from . import _driver
 from ._coercion import coerce_content, referenced_entities
 from ._context import Context
+from ._edits import UNSET
 from ._errors import InvalidFactError
 from ._fields import Cardinality, FieldInfo
 from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
@@ -23,15 +24,6 @@ from ._results import WriteResult
 from ._splice import Change, OnGap, Patch, Replace, Retract, values_written
 from ._values import optional_utc_instant, utc_instant
 from ._writing import TimelineChanges
-
-
-class _Unset:
-    def __repr__(self) -> str:
-        return "UNSET"
-
-
-UNSET = _Unset()
-"""Patch value that clears an optional field (or empties a sequence field)."""
 
 
 class Transaction:

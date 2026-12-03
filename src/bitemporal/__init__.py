@@ -6,7 +6,7 @@ from types import FunctionType as _FunctionType
 from . import tql
 from ._checks import Invariant, Violation
 from ._clock import Clock, FixedClock, SystemClock
-from ._edits import Add, Remove
+from ._edits import UNSET, Add, Remove
 from ._errors import (
                      BitemporalError,
                      ClockSkewError,
@@ -28,7 +28,7 @@ from ._records import Entity, Fact, FactId, Key, Ref, Role, Subject
 from ._results import Revision, Version, WriteResult
 from ._schema.migration import SchemaChange
 from ._timeline import Timeline, TimelineHandle
-from ._transaction import UNSET, TimelineWriter, Transaction
+from ._transaction import TimelineWriter, Transaction
 
 __all__ = [
     "FactBase", "open_driver", "Snapshot", "Model",
