@@ -1,5 +1,7 @@
 """Enforced bitemporal facts on TypeDB, without writing TypeQL."""
 
+import inspect as _inspect
+
 from . import tql
 from ._checks import Invariant, Violation
 from ._clock import Clock, FixedClock, SystemClock
@@ -37,3 +39,17 @@ __all__ = [
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",
     "OverlapError", "ClockSkewError", "ConcurrentWriteError", "SchemaMismatchError", "DestructiveChangeError",
 ]
+
+
+def _name_from_here(cls: type) -> None:
+    """Name ``cls`` by this module, so tracebacks and reprs read ``bitemporal.OverlapError`` rather than a
+    private path. Its annotations are resolved first, in the module that defines them: they're strings, and
+    ``typing.get_type_hints`` resolves strings in the module that ``__module__`` names."""
+    cls.__annotations__ = _inspect.get_annotations(cls, eval_str=True)
+    cls.__module__ = __name__
+
+
+for _name in __all__:
+    if isinstance(globals()[_name], type):
+        _name_from_here(globals()[_name])
+del _name
