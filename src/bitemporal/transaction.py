@@ -73,12 +73,9 @@ class Transaction:
     def timeline(self, fact_type: str, **subjects: Any) -> TimelineWriter[Fact]: ...
     def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineWriter[Any]:
         """The writes to one fact's timeline, identified by its subject role players."""
-        return self.writer(self._ctx.timeline_key(fact_type, subjects))
+        return TimelineWriter(self, self._ctx.timeline_key(fact_type, subjects))
 
-    def writer(self, timeline: TimelineKey[FactT]) -> TimelineWriter[FactT]:
-        return TimelineWriter(self, timeline)
-
-    def apply_change(self, timeline: TimelineKey[Any], change: Change, valid_from: datetime | None,
+    def _apply_change(self, timeline: TimelineKey[Any], change: Change, valid_from: datetime | None,
                      valid_to: ValidTo) -> WriteResult:
         """Plan ``change`` to ``timeline``. It is written when the transaction commits."""
         self._check_entities_in_model(timeline.fact_type, change)
@@ -169,7 +166,7 @@ class TimelineWriter(Generic[FactT]):
     def _apply(self, change: Change, valid_from: datetime | None,
                valid_to: datetime | UntilNextChange | None) -> WriteResult:
         start = optional_utc_instant(valid_from, "valid_from")
-        return self._transaction.apply_change(self._timeline, change, start, _valid_to_instant(valid_to))
+        return self._transaction._apply_change(self._timeline, change, start, _valid_to_instant(valid_to))
 
 
 def _valid_to_instant(valid_to: datetime | UntilNextChange | None) -> ValidTo:

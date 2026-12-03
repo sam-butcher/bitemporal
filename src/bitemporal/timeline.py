@@ -18,7 +18,7 @@ from .reading import read_versions
 from .records import FactT, Ref, TimelineKey
 from .results import Version, WriteResult
 from .splice import OnGap
-from .transaction import Transaction
+from .transaction import TimelineWriter, Transaction
 from .values import optional_utc_instant, utc_instant
 
 
@@ -95,23 +95,24 @@ class TimelineHandle(Generic[FactT]):
             **content: Any) -> WriteResult:
         """Replace over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.put`."""
         with Transaction(self._ctx) as tx:
-            return tx.writer(self._timeline).put(valid_from=valid_from, valid_to=valid_to, **content)
+            return TimelineWriter(tx, self._timeline).put(valid_from=valid_from, valid_to=valid_to, **content)
 
     def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
               on_gap: OnGap = "error", **delta: Any) -> WriteResult:
         """Patch over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.patch`."""
         with Transaction(self._ctx) as tx:
-            return tx.writer(self._timeline).patch(valid_from=valid_from, valid_to=valid_to, on_gap=on_gap, **delta)
+            writer = TimelineWriter(tx, self._timeline)
+            return writer.patch(valid_from=valid_from, valid_to=valid_to, on_gap=on_gap, **delta)
 
     def end(self, at: datetime) -> WriteResult:
         """End the fact at ``at``, committed at once. See :meth:`TimelineWriter.end`."""
         with Transaction(self._ctx) as tx:
-            return tx.writer(self._timeline).end(at)
+            return TimelineWriter(tx, self._timeline).end(at)
 
     def retract(self, *, valid_from: datetime | None = None, valid_to: datetime | None = None) -> WriteResult:
         """Retract over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.retract`."""
         with Transaction(self._ctx) as tx:
-            return tx.writer(self._timeline).retract(valid_from=valid_from, valid_to=valid_to)
+            return TimelineWriter(tx, self._timeline).retract(valid_from=valid_from, valid_to=valid_to)
 
     # ------------------------------------------------------------------ reads
 
