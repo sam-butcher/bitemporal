@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Generic, overload
 from . import _queries
 from ._context import Context
 from ._errors import OverlapError
-from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange
+from ._interval import UNTIL_NEXT_CHANGE, ValidTo
 from ._reading import read_versions
 from ._records import FactT, TimelineKey
 from ._results import Version, WriteResult
@@ -113,13 +113,13 @@ class TimelineHandle(Generic[FactT]):
 
     # ------------------------------------------------------------------ writes, each in a transaction of its own
 
-    def put(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+    def put(self, *, valid_from: datetime, valid_to: ValidTo = UNTIL_NEXT_CHANGE,
             **content: Any) -> WriteResult:
         """Replace over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.put`."""
         with Transaction(self._ctx) as tx:
             return self._writer(tx).put(valid_from=valid_from, valid_to=valid_to, **content)
 
-    def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+    def patch(self, *, valid_from: datetime, valid_to: ValidTo = UNTIL_NEXT_CHANGE,
               on_gap: OnGap = "error", **delta: Any) -> WriteResult:
         """Patch over ``[valid_from, valid_to)``, committed at once. See :meth:`TimelineWriter.patch`."""
         with Transaction(self._ctx) as tx:

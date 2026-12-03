@@ -118,7 +118,7 @@ class TimelineWriter(Generic[FactT]):
     def __repr__(self) -> str:
         return f"TimelineWriter({self._timeline!r})"
 
-    def put(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+    def put(self, *, valid_from: datetime, valid_to: ValidTo = UNTIL_NEXT_CHANGE,
             **content: Any) -> WriteResult:
         """Replace: over ``[valid_from, valid_to)`` the fact's content becomes ``content``.
 
@@ -128,7 +128,7 @@ class TimelineWriter(Generic[FactT]):
         values = coerce_content(self.fact_type, content, partial=False)
         return self._apply(Replace(values), valid_from, valid_to)
 
-    def patch(self, *, valid_from: datetime, valid_to: datetime | UntilNextChange | None = UNTIL_NEXT_CHANGE,
+    def patch(self, *, valid_from: datetime, valid_to: ValidTo = UNTIL_NEXT_CHANGE,
               on_gap: OnGap = "error", **delta: Any) -> WriteResult:
         """Patch: every version overlapping ``[valid_from, valid_to)`` gets ``delta`` applied.
 
@@ -161,7 +161,7 @@ class TimelineWriter(Generic[FactT]):
                 for name, value in delta.items()}
 
     def _apply(self, change: Change, valid_from: datetime | None,
-               valid_to: datetime | UntilNextChange | None) -> WriteResult:
+               valid_to: ValidTo) -> WriteResult:
         """Plan ``change``. It is written when the transaction commits."""
         for ref in referenced_entities(self.fact_type, values_written(change)):
             self._model.check_entity(ref.type)
@@ -169,7 +169,7 @@ class TimelineWriter(Generic[FactT]):
         return self._changes().apply(change, start, _valid_to_instant(valid_to))
 
 
-def _valid_to_instant(valid_to: datetime | UntilNextChange | None) -> ValidTo:
+def _valid_to_instant(valid_to: ValidTo) -> ValidTo:
     if valid_to is None or isinstance(valid_to, UntilNextChange):
         return valid_to
     return utc_instant(valid_to, "valid_to")

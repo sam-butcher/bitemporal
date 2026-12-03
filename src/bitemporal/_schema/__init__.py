@@ -122,5 +122,5 @@ def domain_schema(model: Model) -> str:
     plays = _plays(model)
     blocks = [attributes] if attributes else []
     blocks += [_entity_definition(entity, plays[entity]) for _, entity in sorted(model.entities.items())]
-    blocks += [_fact_definition(field) for _, field in sorted(model.facts.items())]
+    blocks += [_fact_definition(fact) for _, fact in sorted(model.facts.items())]
     return "define\n  " + "\n\n  ".join(blocks) + "\n"
