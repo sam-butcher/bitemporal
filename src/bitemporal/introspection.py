@@ -12,10 +12,10 @@ import operator
 import re
 import types
 from collections.abc import Sequence
-from dataclasses import dataclass
 from functools import reduce
 from typing import Any
 
+from .definitions import Definition, parse_definitions
 from .errors import ModelError, SchemaMismatchError
 from .fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
 from .model import Model
@@ -25,41 +25,6 @@ _VALUE_TYPES_BY_NAME = {name: value_type for value_type, name in VALUE_TYPES.ite
 _CARDINALITIES_BY_ANNOTATION = {cardinality.typeql_annotation: cardinality for cardinality in Cardinality}
 _KEY_ANNOTATION = "@key"
 _ABSTRACT_ANNOTATION = "@abstract"
-
-
-@dataclass(frozen=True)
-class Definition:
-    """One type's definition: ``entity person, owns person-id @key, plays employment:employee;`` is
-    kind ``entity``, label ``person``, and two clauses, each split into words."""
-    kind: str
-    label: str
-    annotations: tuple[str, ...]
-    clauses: tuple[tuple[str, ...], ...]
-
-
-def parse_definitions(schema: str) -> dict[str, Definition]:
-    """The entity, relation and attribute definitions in canonical ``define`` text, by label."""
-    definitions = {}
-    for statement in _statements(schema):
-        kind, _, body = statement.partition(" ")
-        if kind not in ("entity", "relation", "attribute"):
-            continue
-        header, *clauses = re.split(r",\s+", body.strip().removesuffix(";"))
-        label, *annotations = header.split()
-        definitions[label] = Definition(kind, label, tuple(annotations), tuple(tuple(c.split()) for c in clauses))
-    return definitions
-
-
-def _statements(schema: str) -> list[str]:
-    """The top-level statements after ``define``; each starts on an unindented line."""
-    statements: list[list[str]] = []
-    for line in schema.splitlines():
-        if not line.strip() or line.strip() == "define":
-            continue
-        if not line[0].isspace() or not statements:
-            statements.append([])
-        statements[-1].append(line)
-    return ["\n".join(lines) for lines in statements]
 
 
 def types_from_schema(schema: str, fact_label: str, model: Model) -> list[type[Entity] | type[Fact]]:

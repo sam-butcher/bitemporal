@@ -3,7 +3,7 @@
 import pytest
 
 from bitemporal import Fact, FactBase, ModelError, SchemaMismatchError
-from bitemporal.introspection import parse_definitions
+from bitemporal.definitions import parse_definitions
 from bitemporal.schema import domain_schema
 
 from .conftest import utc
