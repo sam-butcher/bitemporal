@@ -17,6 +17,11 @@ def utc_instant(value: Any, name: str) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def optional_utc_instant(value: Any, name: str) -> datetime | None:
+    """:func:`utc_instant`, letting None through."""
+    return None if value is None else utc_instant(value, name)
+
+
 def coerce_value(value: Any, value_type: type, name: str) -> Any:
     """Check ``value`` against an attribute's declared type, converting where it's lossless."""
     if value_type is float:

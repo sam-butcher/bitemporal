@@ -21,7 +21,7 @@ from .records import FactT, Ref, TimelineKey
 from .results import Version, WriteResult
 from .splice import OnGap
 from .transaction import Transaction
-from .values import utc_instant
+from .values import optional_utc_instant, utc_instant
 
 
 class Timeline(Sequence[Version[FactT]]):
@@ -119,7 +119,7 @@ class TimelineHandle(Generic[FactT]):
 
     def get(self, *, valid_at: datetime, known_at: datetime | None = None) -> Version[FactT] | None:
         """The version that held at ``valid_at``, as believed now (or at ``known_at``)."""
-        known = None if known_at is None else utc_instant(known_at, "known_at")
+        known = optional_utc_instant(known_at, "known_at")
         versions = self._read(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
         if len(versions) > 1:
             raise OverlapError(f"{len(versions)} versions hold at {valid_at}; the timeline is corrupt")
@@ -127,7 +127,7 @@ class TimelineHandle(Generic[FactT]):
 
     def history(self, *, known_at: datetime | None = None) -> Timeline[FactT]:
         """The valid-time timeline as believed now (or at ``known_at``), in valid-time order."""
-        known = None if known_at is None else utc_instant(known_at, "known_at")
+        known = optional_utc_instant(known_at, "known_at")
         return Timeline(self._read(queries.believed_pattern(known)))
 
     def audit(self) -> list[Version[FactT]]:

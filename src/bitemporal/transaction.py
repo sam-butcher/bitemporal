@@ -18,7 +18,7 @@ from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
 from .records import Content, Fact, FactT, Ref, TimelineKey, coerce_content, referenced_entities
 from .results import WriteResult
 from .splice import UNSET, Change, OnGap, Patch, Replace, Retract, values_written
-from .values import utc_instant
+from .values import optional_utc_instant, utc_instant
 from .writing import TimelineChanges
 
 
@@ -168,7 +168,7 @@ class TimelineWriter(Generic[FactT]):
 
     def _apply(self, change: Change, valid_from: datetime | None,
                valid_to: datetime | UntilNextChange | None) -> WriteResult:
-        start = None if valid_from is None else utc_instant(valid_from, "valid_from")
+        start = optional_utc_instant(valid_from, "valid_from")
         return self._transaction.apply_change(self._timeline, change, start, _valid_to_instant(valid_to))
 
 

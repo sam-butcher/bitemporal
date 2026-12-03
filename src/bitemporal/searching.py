@@ -15,7 +15,7 @@ from .filters import Condition, resolve
 from .reading import VersionReader
 from .records import Entity, Fact, FactT, Ref, coerce_filters, to_ref
 from .results import BeliefChange, Revision, Version
-from .values import utc_instant
+from .values import optional_utc_instant, utc_instant
 
 
 def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_at: datetime | None,
@@ -27,7 +27,8 @@ def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_
         patterns += [queries.comparison_pattern(comparison) for comparison in resolve(fact_type, where)]
     if match is not None:
         patterns.append(match)
-    patterns.append(queries.holds_pattern(utc_instant(valid_at, "valid_at"), _optional_instant(known_at, "known_at")))
+    known = optional_utc_instant(known_at, "known_at")
+    patterns.append(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
     return _in_order(_read(context, [fact_type], patterns))
 
 
@@ -37,7 +38,7 @@ def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: dateti
     ``valid_at``, only the versions that hold then."""
     ref = to_ref(entity)
     context.model.check_entity(ref.type)
-    known = _optional_instant(known_at, "known_at")
+    known = optional_utc_instant(known_at, "known_at")
     belief = (queries.believed_pattern(known) if valid_at is None
               else queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
     return _in_order(_read(context, _fact_types_involving(context, ref.type),
@@ -52,7 +53,7 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
     before = _by_timeline(_read(context, [fact_type], [
         queries.holds_pattern(valid_instant, utc_instant(then, "known_at"))]))
     after = _by_timeline(_read(context, [fact_type], [
-        queries.holds_pattern(valid_instant, _optional_instant(now, "known_at"))]))
+        queries.holds_pattern(valid_instant, optional_utc_instant(now, "known_at"))]))
     differing = []
     for timeline in sorted(before.keys() | after.keys(), key=repr):
         then_version, now_version = before.get(timeline), after.get(timeline)
@@ -111,7 +112,3 @@ def _in_order(versions: Iterable[Version[FactT]]) -> list[Version[FactT]]:
     return sorted(versions, key=lambda version: (type(version.fact).typeql_label,
                                                  repr(sorted(version.fact.subjects().items(), key=repr)),
                                                  version.valid.start))
-
-
-def _optional_instant(value: datetime | None, name: str) -> datetime | None:
-    return None if value is None else utc_instant(value, name)
