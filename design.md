@@ -327,7 +327,7 @@ snap = fb.snapshot(valid_at=mar20, known_at=mar25_noon)    # one point on both a
 snap.find(Employment, employer=acme)                       # "joining at a consistent point" (post 2)
 
 fb.diff(Employment, valid_at=mar25, known_at=(mar25_noon, None))   # reconciliation: what was believed then vs now
-fb.changes(system_at=apr1)                                          # audit: versions opened or closed at a system instant, all fact types
+fb.changes(system_at=apr1)                                          # audit: versions opened or closed at a system instant, of the model's fact types
 fb.facts_about(alex, known_at=...)                                  # every bitemporal fact alex takes part in
 ```
 
