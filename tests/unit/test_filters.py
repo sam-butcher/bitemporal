@@ -45,3 +45,12 @@ def test_filter_patterns():
         '$f links (worker: $player); $player isa worker, has worker-id "W-1";')
     assert recorded_at_pattern(datetime(2026, 3, 15, tzinfo=timezone.utc)) == (
         "{ $f has system-from 2026-03-15T00:00:00Z; } or { $f has system-to 2026-03-15T00:00:00Z; };")
+
+
+def test_conditions_cannot_be_joined_by_mistake():
+    with pytest.raises(TypeError, match="not 'and'"):
+        _ = (F.rate > 1) and (F.rate < 2)
+    with pytest.raises(TypeError, match="not 'and'"):
+        _ = 1 < F.rate < 5
+    with pytest.raises(TypeError, match="unsupported operand"):
+        _ = (F.rate > 1) & True

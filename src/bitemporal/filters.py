@@ -2,8 +2,11 @@
 
 ``F.<field>`` names a field; comparing it with a value gives a :class:`Comparison`, and ``&`` joins
 comparisons into a :class:`Conjunction`. As in pandas, ``&`` binds more tightly than comparisons, so
-each comparison it joins needs its own parentheses. Nothing here touches TypeQL: :func:`resolve` checks
-a condition against a fact type, and the query module renders what it returns.
+each comparison it joins needs its own parentheses. A condition has no truth value, so ``and`` and
+chained comparisons such as ``1 < F.x < 5`` raise rather than quietly dropping a comparison.
+
+Nothing here touches TypeQL: :func:`resolve` checks a condition against a fact type, and the query
+module renders what it returns.
 """
 
 from __future__ import annotations
@@ -19,24 +22,31 @@ from .values import coerce_value
 Operator = Literal["==", "!=", "<", "<=", ">", ">="]
 
 
+class _ConditionOperators:
+    """``&`` joins conditions; truth testing is an error."""
+
+    def __and__(self, other: object) -> Conjunction:
+        if not isinstance(other, (Comparison, Conjunction)):
+            return NotImplemented
+        return Conjunction((*comparisons_in(self), *comparisons_in(other)))  # type: ignore[arg-type]
+
+    def __bool__(self) -> bool:
+        raise TypeError("a where= condition has no truth value: join comparisons with &, not 'and', "
+                        "and write 1 < F.x < 5 as (F.x > 1) & (F.x < 5)")
+
+
 @dataclass(frozen=True)
-class Comparison:
+class Comparison(_ConditionOperators):
     """``F.<field_name> <operator> <value>``. On a sequence field, it holds if any element compares so."""
     field_name: str
     operator: Operator
     value: Any
 
-    def __and__(self, other: Condition) -> Conjunction:
-        return Conjunction((self, *comparisons_in(other)))
-
 
 @dataclass(frozen=True)
-class Conjunction:
+class Conjunction(_ConditionOperators):
     """Comparisons that must all hold."""
     comparisons: tuple[Comparison, ...]
-
-    def __and__(self, other: Condition) -> Conjunction:
-        return Conjunction((*self.comparisons, *comparisons_in(other)))
 
 
 Condition = Comparison | Conjunction
