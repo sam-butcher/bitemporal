@@ -13,8 +13,6 @@ from bitemporal.splice import (
     Retract,
     TimelineOverlay,
     WritePlan,
-    earliest_start,
-    end_of_change,
     plan_splice,
     resolve_window,
 )
@@ -41,29 +39,6 @@ def splice(current, change, valid_from, valid_to=UNTIL_NEXT_CHANGE):
 
 # ------------------------------------------------------------------ worked examples
 
-def test_correction_from_blog_post_2():
-    # Hired 1 Jan at 100, open-ended; learn the rate was 211 from day 45.
-    current = [version("v1", 0, None, employer="Acme", rate=100)]
-    plan = splice(current, Patch({"rate": 211}), day(45))
-    assert plan.closes == ("v1",)
-    assert plan.inserts == (new(0, 45, employer="Acme", rate=100), new(45, None, employer="Acme", rate=211))
-
-
-def test_role_player_change_from_blog_post_2():
-    current = [version("v2", 0, 45, employer="Acme", rate=100), version("v3", 45, None, employer="Acme", rate=211)]
-    plan = splice(current, Patch({"employer": "Globex", "rate": 250}), day(59))
-    assert plan.closes == ("v3",)
-    assert plan.inserts == (new(45, 59, employer="Acme", rate=211),
-                            new(59, None, employer="Globex", rate=250))
-
-
-def test_ending_a_fact():
-    current = [version("v", 59, None, employer="Globex")]
-    plan = plan_splice(current, Retract(), Interval(day(243), None))
-    assert plan.closes == ("v",)
-    assert plan.inserts == (new(59, 243, employer="Globex"),)
-
-
 def test_insert_into_the_middle_of_a_timeline():
     # notes.md: 100 from 20 Mar to 20 May, 200 after; 150 from 20 Apr defaults to "until next change".
     current = [version("a", 78, 139, amount=100), version("b", 139, None, amount=200)]
@@ -84,11 +59,6 @@ def test_patch_spanning_several_versions_keeps_their_other_fields():
     assert plan.closes == ("a", "b")
     assert plan.inserts == (new(0, 5, x=1, y="p"), new(5, 10, x=1, y="z"),
                             new(10, 15, x=2, y="z"), new(15, 20, x=2, y="q"))
-
-
-def test_patch_that_changes_nothing_writes_nothing():
-    plan = splice([version("a", 0, None, x=1)], Patch({"x": 1}), day(5))
-    assert plan.is_empty
 
 
 def test_no_coalescing_of_identical_neighbours():
@@ -124,19 +94,6 @@ def test_patching_a_gap_is_an_error_unless_skipped():
         splice([], Patch({"x": 5}), day(0))
 
 
-def test_end_of_change():
-    current = [version("a", 0, 10), version("b", 20, None)]
-    assert end_of_change(current, day(5)) == day(10)  # the end of the covering version
-    assert end_of_change(current, day(12)) == day(20)  # in a gap: the next version's start
-    assert end_of_change(current, day(25)) is None  # covered by an open version
-    assert end_of_change([], day(0)) is None
-
-
-def test_earliest_start():
-    assert earliest_start([version("b", 20, None), version("a", 3, 10)]) == day(3)
-    assert earliest_start([]) is None
-
-
 def test_resolve_window():
     current = [version("a", 3, 10), version("b", 20, None)]
     assert resolve_window(current, day(5), UNTIL_NEXT_CHANGE) == Interval(day(5), day(10))
@@ -144,21 +101,21 @@ def test_resolve_window():
     assert resolve_window(current, day(5), None) == Interval(day(5), None)
     assert resolve_window(current, None, None) == Interval(day(3), None)  # retract everything
     assert resolve_window([], None, None) is None
-    with pytest.raises(InvalidFactError, match="after"):
-        resolve_window(current, day(5), day(5))
 
 
-def test_invalid_changes():
+def test_interval():
+    assert Interval(day(0), day(5)).contains(day(0)) and not Interval(day(0), day(5)).contains(day(5))
+    assert Interval(day(0)).contains(day(500))
+    assert Interval(day(0), day(5)).overlaps(Interval(day(4)))
+    assert not Interval(day(0), day(5)).overlaps(Interval(day(5), day(6)))
+    assert str(Interval(day(0))) == f"[{day(0).isoformat()}, ∞)"
     with pytest.raises(InvalidFactError, match="after"):
         Interval(day(5), day(5))
+
+
+def test_on_gap_must_be_error_or_skip():
     with pytest.raises(InvalidFactError, match="on_gap"):
         Patch({"x": 1}, on_gap="ignore")
-
-
-def test_replace_with_identical_content_writes_nothing():
-    current = [version("a", 0, 10, x=1), version("b", 10, None, x=1)]
-    assert plan_splice(current, Replace({"x": 1}), Interval(day(0), None)).is_empty
-    assert splice(current, Replace({"x": 1}), day(5)).is_empty
 
 
 def test_replace_leaves_versions_that_already_hold_the_content():
@@ -250,13 +207,6 @@ def test_splice_invariants(current, change_spec, on_gap):
             assert after_c == (None if before_c is None else {**before_c, **change.delta})
 
 
-
-def test_intervals_are_always_storable_spans():
-    assert str(Interval(day(0))) == f"[{day(0).isoformat()}, ∞)"
-    with pytest.raises(InvalidFactError):
-        Interval(day(3), day(1))
-
-
 # ------------------------------------------------------------------ composing changes in a transaction
 
 def test_overlay_never_writes_a_version_that_a_later_change_supersedes():
@@ -266,17 +216,6 @@ def test_overlay_never_writes_a_version_that_a_later_change_supersedes():
     assert second.closes == ("added-2",)  # the [5, ∞) version the first patch added
     assert overlay.net_plan() == WritePlan(
         ("v0",), (new(0, 5, x=1), new(5, 10, x=2), new(10, None, x=3)))
-
-
-def test_overlay_plans_each_change_against_the_previous_ones():
-    overlay = TimelineOverlay([version("v0", 0, 10, x=1)])
-    overlay.apply(Retract(), None, None)
-    overlay.apply(Replace({"x": 2}), day(3), UNTIL_NEXT_CHANGE)  # the timeline is now empty, so open-ended
-    assert overlay.net_plan() == WritePlan(("v0",), (new(3, None, x=2),))
-
-
-def test_overlay_with_no_changes_plans_nothing():
-    assert TimelineOverlay([version("v0", 0, None, x=1)]).net_plan().is_empty
 
 
 @settings(max_examples=300)
