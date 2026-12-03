@@ -3,19 +3,35 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from typedb.driver import ConceptRow, Transaction
+from typedb.driver import ConceptRow, Transaction, TransactionType
 
 from . import _driver, queries
+from ._context import Context
 from .fields import FieldInfo
 from .interval import Interval
 from .model import Model
 from .records import Fact, FactT, Ref, stored_value
 from .results import Version
+
+
+@contextmanager
+def open_reader(context: Context) -> Iterator[VersionReader]:
+    """A reader over one read transaction, for reads that must see the same data."""
+    with context.transaction(TransactionType.READ) as tx:
+        yield VersionReader(tx, context.model)
+
+
+def read_versions(context: Context, fact_types: Iterable[type[FactT]],
+                  filter_patterns: Sequence[str]) -> list[Version[FactT]]:
+    """The versions of each fact type that pass every filter, read in one transaction."""
+    with open_reader(context) as reader:
+        return [version for fact_type in fact_types for version in reader.read(fact_type, filter_patterns)]
 
 
 class VersionReader:

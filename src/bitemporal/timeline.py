@@ -10,13 +10,11 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Any, Generic, overload
 
-from typedb.driver import TransactionType
-
 from . import queries
 from ._context import Context
 from .errors import OverlapError
 from .interval import UNTIL_NEXT_CHANGE, UntilNextChange
-from .reading import VersionReader
+from .reading import read_versions
 from .records import FactT, Ref, TimelineKey
 from .results import Version, WriteResult
 from .splice import OnGap
@@ -135,7 +133,5 @@ class TimelineHandle(Generic[FactT]):
         return sorted(self._read(), key=lambda version: (version.system.start, version.valid.start))
 
     def _read(self, *filter_patterns: str) -> list[Version[FactT]]:
-        with self._ctx.transaction(TransactionType.READ) as tx:
-            reader = VersionReader(tx, self._ctx.model)
-            return reader.read(self.fact_type, [queries.timeline_pattern(self._timeline), *filter_patterns])
+        return read_versions(self._ctx, [self.fact_type], [queries.timeline_pattern(self._timeline), *filter_patterns])
 

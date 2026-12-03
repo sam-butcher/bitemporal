@@ -3,17 +3,15 @@ fact type changed between two system times, and everything one system time recor
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
-
-from typedb.driver import TransactionType
 
 from . import queries
 from ._context import Context
 from .filters import Condition, resolve
-from .reading import VersionReader
-from .records import Entity, Fact, FactT, Ref, coerce_filters, to_ref
+from .reading import open_reader, read_versions
+from .records import Entity, Fact, FactT, Ref, TimelineKey, coerce_filters, to_ref
 from .results import BeliefChange, Revision, Version
 from .values import optional_utc_instant, utc_instant
 
@@ -29,7 +27,7 @@ def find(context: Context, fact_type: type[FactT], *, valid_at: datetime, known_
         patterns.append(match)
     known = optional_utc_instant(known_at, "known_at")
     patterns.append(queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
-    return _in_order(_read(context, [fact_type], patterns))
+    return _in_order(read_versions(context, [fact_type], patterns))
 
 
 def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: datetime | None,
@@ -41,8 +39,8 @@ def facts_about(context: Context, entity: Entity | Ref[Any], *, known_at: dateti
     known = optional_utc_instant(known_at, "known_at")
     belief = (queries.believed_pattern(known) if valid_at is None
               else queries.holds_pattern(utc_instant(valid_at, "valid_at"), known))
-    return _in_order(_read(context, _fact_types_involving(context, ref.type),
-                           [queries.involves_entity_pattern(ref), belief]))
+    return _in_order(read_versions(context, _fact_types_involving(context, ref.type),
+                                   [queries.involves_entity_pattern(ref), belief]))
 
 
 def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: datetime,
@@ -50,10 +48,11 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
     """For each timeline of ``fact_type`` whose fact at ``valid_at`` differs between what was believed
     at ``then`` and what is believed at ``now`` (or currently): the version under each belief, or None."""
     valid_instant = utc_instant(valid_at, "valid_at")
-    before = _by_timeline(_read(context, [fact_type], [
-        queries.holds_pattern(valid_instant, utc_instant(then, "known_at"))]))
-    after = _by_timeline(_read(context, [fact_type], [
-        queries.holds_pattern(valid_instant, optional_utc_instant(now, "known_at"))]))
+    then_belief = queries.holds_pattern(valid_instant, utc_instant(then, "known_at"))
+    now_belief = queries.holds_pattern(valid_instant, optional_utc_instant(now, "known_at"))
+    with open_reader(context) as reader:
+        before = _by_timeline(reader.read(fact_type, [then_belief]))
+        after = _by_timeline(reader.read(fact_type, [now_belief]))
     differing = []
     for timeline in sorted(before.keys() | after.keys(), key=repr):
         then_version, now_version = before.get(timeline), after.get(timeline)
@@ -65,7 +64,7 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
 def changes(context: Context, system_at: datetime) -> Revision:
     """Every version closed or opened at exactly ``system_at``, across the model's fact types."""
     at = utc_instant(system_at, "system_at")
-    recorded = _read(context, context.model.facts.values(), [queries.recorded_at_pattern(at)])
+    recorded = read_versions(context, context.model.facts.values(), [queries.recorded_at_pattern(at)])
     return Revision(at,
                     superseded=_in_order(version for version in recorded if version.system.end == at),
                     asserted=_in_order(version for version in recorded if version.system.start == at))
@@ -88,18 +87,12 @@ def _fact_types_involving(context: Context, entity_type: type[Entity]) -> list[t
                    for field in fact_type.fields().values() if field.is_role)]
 
 
-def _read(context: Context, fact_types: Iterable[type[FactT]], patterns: Sequence[str]) -> list[Version[FactT]]:
-    """The versions of each fact type that pass every pattern, read in one transaction."""
-    with context.transaction(TransactionType.READ) as tx:
-        reader = VersionReader(tx, context.model)
-        return [version for fact_type in fact_types for version in reader.read(fact_type, patterns)]
+def _timeline_of(version: Version[FactT]) -> TimelineKey[FactT]:
+    return TimelineKey(type(version.fact), version.fact.subjects())
 
 
-def _timeline_of(version: Version[Any]) -> tuple[type[Fact], frozenset[tuple[str, Ref[Any]]]]:
-    return type(version.fact), frozenset(version.fact.subjects().items())
-
-
-def _by_timeline(versions: Iterable[Version[Any]]) -> dict[Any, Version[Any]]:
+def _by_timeline(versions: Iterable[Version[FactT]]) -> dict[TimelineKey[FactT], Version[FactT]]:
+    """Versions that hold at one valid time, at most one per timeline, keyed by their timeline."""
     return {_timeline_of(version): version for version in versions}
 
 
@@ -108,7 +101,5 @@ def _fact_of(version: Version[Any] | None) -> Fact | None:
 
 
 def _in_order(versions: Iterable[Version[FactT]]) -> list[Version[FactT]]:
-    """Versions in a stable order: by fact type, then timeline, then valid time."""
-    return sorted(versions, key=lambda version: (type(version.fact).typeql_label,
-                                                 repr(sorted(version.fact.subjects().items(), key=repr)),
-                                                 version.valid.start))
+    """Versions in a stable order: by timeline, then valid time."""
+    return sorted(versions, key=lambda version: (repr(_timeline_of(version)), version.valid.start))
