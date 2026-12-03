@@ -16,9 +16,9 @@ from functools import reduce
 from typing import Any
 
 from .._errors import ModelError, SchemaMismatchError
-from .._fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
+from .._fields import BASE_FACT_LABEL, FACT_ID_LABEL, VALUE_TYPES, Cardinality, Field, field_label
 from .._model import Model
-from .._records import Entity, Fact, FactId, Key, Role, Subject
+from .._records import Entity, Fact, FactId, Key, Role, Subject, is_reserved_field_name
 from .definitions import ABSTRACT_ANNOTATION, KEY_ANNOTATION, Definition, parse_schema
 
 _VALUE_TYPES_BY_NAME = {name: value_type for value_type, name in VALUE_TYPES.items()}
@@ -161,7 +161,7 @@ class _Fields:
 
     def add(self, label: str, annotation: Any) -> None:
         name = label.replace("-", "_")
-        if not name.isidentifier() or keyword.iskeyword(name) or name.startswith("_") or name in RESERVED_FIELD_NAMES:
+        if not name.isidentifier() or keyword.iskeyword(name) or name.startswith("_") or is_reserved_field_name(name):
             raise SchemaMismatchError(f"'{self._owner}': '{label}' can't be the name of a Python field")
         if name in self.annotations:
             raise SchemaMismatchError(f"'{self._owner}': two fields would both be named '{name}' in Python")

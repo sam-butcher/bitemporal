@@ -27,11 +27,10 @@ VALUE_TYPES: dict[type, str] = {
     date: "date",
 }
 
-# Names that would collide with keyword arguments of the public API, or with class attributes of records.
-RESERVED_FIELD_NAMES = frozenset({
+KEYWORD_ARGUMENT_NAMES = frozenset({
     "valid_from", "valid_to", "system_from", "system_to", "valid_at", "known_at", "on_gap",
-    "typeql_label", "is_abstract", "tql",
 })
+"""Keyword arguments of the public API that sit beside field names, so no field can use them."""
 TIMESTAMP_LABELS = ("valid-from", "valid-to", "system-from", "system-to")
 BASE_FACT_LABEL = "bitemporal-fact"
 FACT_ID_LABEL = "fact-id"
@@ -225,7 +224,3 @@ def check_labels_unique(owner: type, fields: dict[str, FieldInfo]) -> None:
                              f"TypeQL label '{field.label}'")
         seen[field.label] = field.python_name
 
-
-def check_name(owner: type, name: str) -> None:
-    if name in RESERVED_FIELD_NAMES:
-        raise ModelError(f"{owner.__name__}.{name}: '{name}' is reserved by the library")

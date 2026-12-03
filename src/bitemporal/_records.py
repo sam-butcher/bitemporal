@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Generic, TypeVar
 from ._edits import SequenceEdit
 from ._errors import InvalidFactError, ModelError
 from ._fields import (
+    KEYWORD_ARGUMENT_NAMES,
     SUBJECT_ROLE,
     Cardinality,
     FieldInfo,
@@ -32,7 +33,6 @@ from ._fields import (
     ParsedAnnotation,
     attribute_field,
     check_labels_unique,
-    check_name,
     class_label,
     declared_label,
     own_annotations,
@@ -98,7 +98,7 @@ _MISSING: Any = object()
 
 def _entity_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     field_path = f"{owner.__name__}.{name}"
-    check_name(owner, name)
+    _check_name(owner, name)
     parsed = parse_annotation(annotation, field_path)
     if parsed.kind not in (FieldKind.KEY, FieldKind.ATTRIBUTE):
         raise ModelError(f"{field_path}: {parsed.kind.marker_name}[...] belongs on a Fact, not an Entity")
@@ -107,13 +107,30 @@ def _entity_field(owner: type, name: str, annotation: Any) -> FieldInfo:
 
 def _fact_field(owner: type, name: str, annotation: Any) -> FieldInfo:
     field_path = f"{owner.__name__}.{name}"
-    check_name(owner, name)
+    _check_name(owner, name)
     parsed = parse_annotation(annotation, field_path)
     if parsed.kind is FieldKind.KEY:
         raise ModelError(f"{field_path}: facts can't have a Key; identity comes from Subject roles or a FactId")
     if parsed.kind.is_role:
         return _role_field(owner, name, parsed, field_path)
     return attribute_field(owner, name, parsed, field_path)
+
+
+def is_reserved_field_name(name: str) -> bool:
+    """Whether ``name`` is a keyword argument of the public API, or an attribute every entity or fact has,
+    such as ``content()``: a field of that name would hide it."""
+    return name in KEYWORD_ARGUMENT_NAMES or name in _record_attributes()
+
+
+@functools.cache
+def _record_attributes() -> frozenset[str]:
+    return frozenset({"typeql_label", *(name for base in (Entity, Fact) for name in dir(base)
+                                        if not name.startswith("_"))})
+
+
+def _check_name(owner: type, name: str) -> None:
+    if is_reserved_field_name(name):
+        raise ModelError(f"{owner.__name__}.{name}: '{name}' is reserved by the library")
 
 
 def _role_field(owner: type, name: str, parsed: ParsedAnnotation, field_path: str) -> FieldInfo:

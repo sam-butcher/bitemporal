@@ -86,7 +86,7 @@ define
 
 Model-definition validation, done when the class is created:
 - A fact has at least one `Subject`, or exactly one `FactId` and no `Subject`. A `FactId` fact also needs a required `Role`, because TypeDB doesn't keep a relation with no role players.
-- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with `typeql_label`, `is_abstract` and `tql`, which are class attributes of every entity or fact.
+- Field names must not collide with the reserved names `valid_from`, `valid_to`, `system_from`, `system_to`, `valid_at`, `known_at` and `on_gap`, which keeps keyword arguments unambiguous (§5), or with any attribute or method that every entity or fact has, such as `typeql_label`, `tql`, `fields()` or `content()`, which a field would hide.
 - Every entity that a fact refers to has a `Key`. The library needs a stable handle to address an entity from Python.
 
 **`FactId` and `@key`.** As `notes.md` points out, a fact's identity names a *set* of versions, so it can't be `@key`. `FactId` attributes are therefore plain attributes that every version of the timeline copies. Each one subtypes the abstract `fact-id`, so the generic overlap function can match a timeline's versions by id without knowing the fact type, and a `FactId` label can't also be an ordinary attribute anywhere in the model. Until anchors land, the library enforces "one timeline per id" through the overlap check. After that, the `@key` lives on the timeline's anchor (§4.4).
