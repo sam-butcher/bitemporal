@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING, Any, Generic, overload
 from . import _queries
 from ._context import Context
 from ._errors import OverlapError
-from ._interval import UNTIL_NEXT_CHANGE, ValidTo
+from ._interval import UNTIL_NEXT_CHANGE, Interval, ValidTo
 from ._reading import read_versions
 from ._records import FactT, TimelineKey
-from ._results import Version, WriteResult
+from ._results import Period, Version, WriteResult
 from ._splice import OnGap
 from ._transaction import TimelineWriter, Transaction
 from ._values import optional_utc_instant, utc_instant
@@ -64,6 +64,39 @@ class Timeline(Sequence[Version[FactT]]):
             if version.valid.contains(instant):
                 return version
         return None
+
+    def coalesced(self) -> list[Period[FactT]]:
+        """One :class:`Period` for each stretch of valid time over which the fact held without changing:
+        adjacent versions with equal content are merged. Versions with a gap between them stay apart."""
+        periods: list[Period[FactT]] = []
+        for version in self._versions:
+            last = periods[-1] if periods else None
+            if last is not None and last.valid.end == version.valid.start and last.fact == version.fact:
+                periods[-1] = Period(last.fact, Interval(last.valid.start, version.valid.end))
+            else:
+                periods.append(Period(version.fact, version.valid))
+        return periods
+
+    def gaps(self, within: Interval | None = None) -> list[Interval]:
+        """The stretches of valid time within ``within`` in which the fact didn't hold. Without ``within``,
+        those between the first version's start and the last version's end."""
+        if within is None:
+            if not self._versions:
+                return []
+            within = Interval(self._versions[0].valid.start, self._versions[-1].valid.end)
+        start, end = utc_instant(within.start, "within.start"), optional_utc_instant(within.end, "within.end")
+        found, cursor = [], start
+        for version in self._versions:
+            if end is not None and version.valid.start >= end:
+                break
+            if version.valid.start > cursor:
+                found.append(Interval(cursor, version.valid.start))
+            if version.valid.end is None:
+                return found
+            cursor = max(cursor, version.valid.end)
+        if end is None or cursor < end:
+            found.append(Interval(cursor, end))
+        return found
 
     def to_rows(self) -> list[dict[str, Any]]:
         """One flat dict per version: each field's value, then ``valid_from``, ``valid_to``,
@@ -154,6 +187,14 @@ class TimelineHandle(Generic[FactT]):
         known = optional_utc_instant(known_at, "known_at")
         return Timeline(self._read(_queries.believed_pattern(known)))
 
+    def believed_since(self, *, valid_at: datetime, known_at: datetime | None = None) -> datetime | None:
+        """When what is believed now (or was believed at ``known_at``) about ``valid_at`` was first recorded,
+        and believed without a break since: None if the fact didn't hold then. This can be earlier than the
+        holding version's own system start, because a write re-records the unchanged parts of the versions
+        it splits."""
+        return belief_start(self._read(), utc_instant(valid_at, "valid_at"),
+                            optional_utc_instant(known_at, "known_at"))
+
     def audit(self) -> list[Version[FactT]]:
         """Every version ever recorded, superseded ones included, in order of system time then valid time."""
         return sorted(self._read(), key=lambda version: (version.system.start, version.valid.start))
@@ -161,3 +202,20 @@ class TimelineHandle(Generic[FactT]):
     def _read(self, *filter_patterns: str) -> list[Version[FactT]]:
         return read_versions(self._ctx, [self.fact_type], [_queries.timeline_pattern(self._timeline), *filter_patterns])
 
+
+def belief_start(versions: Iterable[Version[Any]], valid_at: datetime, known_at: datetime | None) -> datetime | None:
+    """From all of a timeline's versions: when the belief at ``known_at`` (or now) about ``valid_at`` began.
+    Starting from the version believed then, step back through each version it replaced at the instant it
+    was recorded, while that version held at ``valid_at`` with the same content."""
+    holding = [version for version in versions if version.valid.contains(valid_at)]
+    believed = [version for version in holding
+                if (version.is_current if known_at is None else version.system.contains(known_at))]
+    if not believed:
+        return None
+    # The current versions of one timeline never overlap, so at most one version holding at valid_at was
+    # superseded at any one system time.
+    superseded_at = {version.system.end: version for version in holding if version.system.end is not None}
+    since = believed[0]
+    while (earlier := superseded_at.get(since.system.start)) is not None and earlier.fact == since.fact:
+        since = earlier
+    return since.system.start

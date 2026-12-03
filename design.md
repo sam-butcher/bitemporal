@@ -284,6 +284,7 @@ emp.get(valid_at=mar20)                        # current belief: Version | None
 emp.get(valid_at=mar20, known_at=mar20_noon)   # belief as of then
 emp.history(known_at=None)                     # Timeline: valid-time timeline as believed at known_at (default now)
 emp.audit()                                    # every version, superseded ones included (the six-row table)
+emp.believed_since(valid_at=mar20)             # when what we now believe about mar20 was first recorded
 ```
 
 The one-liner from `notes-two.md` is shorthand for this:
@@ -312,7 +313,9 @@ class WriteResult:
     asserted: int               # versions inserted
 ```
 
-`Version` forwards attribute access to `fact`, so `v.daily_rate` works. Role players come back as `Ref`s. `fb.load(ref)` fetches the entity's attributes when they are needed. History is returned as a `Timeline` sequence. It has `.at(t)`, `.to_rows()` and `.to_pandas()` (the last needs an optional extra).
+`Version` forwards attribute access to `fact`, so `v.daily_rate` works. Role players come back as `Ref`s. `fb.load(ref)` fetches the entity's attributes when they are needed. History is returned as a `Timeline` sequence. It has `.at(t)`, `.to_rows()` and `.to_pandas()` (the last needs an optional extra). `.coalesced()` merges adjacent versions with equal content into `Period`s (a fact and a valid interval), since the library never merges them when it stores them (§4.1), and `.gaps(within=...)` lists the valid time in which the fact didn't hold.
+
+A version's system start is when that version was stored, which isn't always when its belief began: a write re-records the unchanged parts of the versions it splits (§4.1). `believed_since(valid_at=...)` looks through those re-recordings, to when the belief about `valid_at` was first recorded and held without a break.
 
 Every write returns a `WriteResult`. A write that changes nothing (§4.1) returns `superseded == asserted == 0`.
 
@@ -392,11 +395,11 @@ bitemporal/
   _reading.py      reading versions of any fact type through filter stages, and decoding them
   _filters.py      F and where= conditions: comparisons on a fact's attributes
   _searching.py    reads across timelines: find, facts_about, diff, changes
-  _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
+  _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own; when a belief began
   _writing.py      writing one timeline within a transaction: clock guard, net plan, overlap check
   _transaction.py  Transaction, TimelineWriter: several writes with one system time and one commit
   _fact_base.py    FactBase: connecting, migrating, entities, raw queries; Snapshot
-  _results.py      Version, WriteResult, Revision, BeliefChange
+  _results.py      Version, Period, WriteResult, Revision, BeliefChange
   _checks.py       invariant queries, fb.check(), Violation
   _cli.py          the bitemporal command: bitemporal check
   _clock.py        Clock, SystemClock, FixedClock
@@ -418,6 +421,7 @@ Testing: `_splice.py` and `_queries.py` are pure and get most of the tests (unit
 - `find`, `snapshot`, `diff`, `changes` and `facts_about`; multi-op transactions with the overlay; the string API and `from_schema`; TypeQL fragments (`Employment.tql`, §5.6); `fb.check()` and the CLI.
 - `migrate()` diffs; `FactId` timelines; multi-valued content deltas; pandas export.
 - `fb.update()` and entity writes in transactions; `revisions()`; `find(valid_during=...)`; `timelines()`.
+- `believed_since()`; `Timeline.coalesced()` and `Timeline.gaps()`.
 
 **Later:** timeline anchors with conflict retry, for safe concurrent writers (§4.4); turning an existing non-temporal attribute or relation into a fact, with a data migration (the step 0 to step 2 path from post 1); sugar for temporal entity attributes (`full_name: Temporal[str]`, which generates a fact type); `fb.purge()` for erasure (§6); async.
 

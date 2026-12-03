@@ -10,8 +10,20 @@ from ._interval import Interval
 from ._records import FactT
 
 
+class _ForwardsToFact:
+    """Field access forwarded to ``fact``, so ``version.daily_rate`` works."""
+
+    def __getattr__(self, name: str) -> Any:
+        # Only called for missing attributes.
+        try:
+            fact = self.__dict__["fact"]
+        except KeyError:
+            raise AttributeError(name) from None
+        return getattr(fact, name)
+
+
 @dataclass(frozen=True)
-class Version(Generic[FactT]):
+class Version(_ForwardsToFact, Generic[FactT]):
     """One version of a fact: its content, when it held (valid) and when it was believed (system)."""
     fact: FactT
     valid: Interval
@@ -23,13 +35,13 @@ class Version(Generic[FactT]):
         """Whether this version is still believed (it has no system end)."""
         return self.system.end is None
 
-    def __getattr__(self, name: str) -> Any:
-        # Forward field access, so ``version.daily_rate`` works. Only called for missing attributes.
-        try:
-            fact = self.__dict__["fact"]
-        except KeyError:
-            raise AttributeError(name) from None
-        return getattr(fact, name)
+
+@dataclass(frozen=True)
+class Period(_ForwardsToFact, Generic[FactT]):
+    """A fact's content over a stretch of valid time, which may span several adjacent versions with that
+    content. What :meth:`Timeline.coalesced` returns."""
+    fact: FactT
+    valid: Interval
 
 
 BeliefChange = tuple[Version[FactT] | None, Version[FactT] | None]

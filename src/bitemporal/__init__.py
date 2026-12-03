@@ -26,7 +26,7 @@ from ._filters import F
 from ._interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from ._model import Model
 from ._records import Entity, Fact, FactId, Key, Ref, Role, Subject
-from ._results import Revision, Version, WriteResult
+from ._results import Period, Revision, Version, WriteResult
 from ._schema.migration import SchemaChange
 from ._timeline import Timeline, TimelineHandle
 from ._transaction import TimelineWriter, Transaction
@@ -36,7 +36,7 @@ __all__ = [
     "Entity", "Fact", "Key", "Subject", "Role", "FactId", "Field", "Ref",
     "TimelineHandle", "Timeline", "Transaction", "TimelineWriter", "UNTIL_NEXT_CHANGE", "UntilNextChange", "UNSET",
     "Add", "Remove",
-    "Version", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant", "SchemaChange",
+    "Version", "Period", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant", "SchemaChange",
     "Clock", "SystemClock", "FixedClock",
     "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "EntityExistsError", "GapError",
     "OverlapError", "ClockSkewError", "ConcurrentWriteError", "SchemaMismatchError", "DestructiveChangeError",

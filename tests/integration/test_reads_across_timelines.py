@@ -159,6 +159,19 @@ def test_timelines_lists_every_timeline_ever_recorded(scenario, clock):
     assert len(handles[1].history()) == 0  # retracted, but its versions are still recorded
     assert [handle.identity for handle in fb.timelines("employment")] == [{"employee": alex}, {"employee": sam}]
 
+
+def test_believed_since_looks_through_versions_that_only_re_recorded_a_belief(scenario):
+    fb, alex, *_ = scenario
+    emp = fb.timeline(Employment, employee=alex)
+    # 100 from 1 January was recorded on 1 January, and re-recorded over [1 Jan, 15 Feb) by the 15 March
+    # correction; the belief itself never changed.
+    assert emp.get(valid_at=utc(2026, 1, 10)).system.start == utc(2026, 3, 15, 10)
+    assert emp.believed_since(valid_at=utc(2026, 1, 10)) == utc(2026, 1, 1, 9)
+    # 211 from 15 February was recorded on 15 March, and re-recorded by the 1 April move to Globex.
+    assert emp.believed_since(valid_at=utc(2026, 2, 20)) == utc(2026, 3, 15, 10)
+    assert emp.believed_since(valid_at=utc(2026, 2, 20), known_at=utc(2026, 3, 1)) == utc(2026, 1, 1, 9)
+    assert emp.believed_since(valid_at=utc(2026, 10, 1)) is None  # alex left on 1 September
+
 def test_facts_about_an_entity(scenario):
     fb, alex, _, acme, _ = scenario
     assert [(v.employer.key, v.daily_rate) for v in fb.facts_about(alex)] == [
