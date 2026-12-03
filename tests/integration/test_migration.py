@@ -95,7 +95,7 @@ def test_models_sharing_a_database_share_one_overlap_function(fact_base):
         match $p isa person, has person-id "P-1";
         insert $t isa trade, links (buyer: $p), has trade-id "T-1",
           has valid-from 2026-03-01T00:00:00Z, has system-from 2026-01-01T10:00:00Z;""", mode="write")
-    assert [(v.invariant.name, v.fact_type) for v in jobs.check()] == [("OVERLAP", "trade")]
+    assert [(v.invariant.name, v.fact_label) for v in jobs.check()] == [("OVERLAP", "trade")]
 
 
 def test_a_model_with_no_fact_types_has_no_overlap_function(fact_base):

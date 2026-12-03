@@ -34,7 +34,7 @@ def corrupt(fb):
 def test_each_broken_invariant_is_reported_once(fb):
     corrupt(fb)
     violations = fb.check()
-    assert [(v.invariant, v.fact_type, len(v.iids)) for v in violations] == [
+    assert [(v.invariant, v.fact_label, len(v.iids)) for v in violations] == [
         (Invariant.OVERLAP, "employment", 2),
         (Invariant.SYSTEM_INTERVAL, "employment", 1),
         (Invariant.VALID_INTERVAL, "employment", 1),

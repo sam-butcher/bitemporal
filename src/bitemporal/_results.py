@@ -41,8 +41,8 @@ the later one. Either is None where the timeline said nothing."""
 class Revision:
     """Everything recorded at one system time: the versions it closed, and the versions it opened."""
     at: datetime
-    superseded: list[Version[Any]]
-    asserted: list[Version[Any]]
+    superseded: tuple[Version[Any], ...]
+    asserted: tuple[Version[Any], ...]
 
 
 @dataclass(frozen=True)

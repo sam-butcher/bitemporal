@@ -206,7 +206,7 @@ def test_the_overlap_checks_match_versions_by_fact_id(fb, clock):
         match $p isa person, has person-id "P-1";
         insert $t isa trade, links (buyer: $p), has trade-id "T-1", has price 99.0,
           has valid-from 2026-03-01T00:00:00Z, has system-from 2026-01-01T10:00:00Z;""", mode="write")
-    assert [(v.invariant.name, v.fact_type) for v in fb.check()] == [("OVERLAP", "trade")]
+    assert [(v.invariant.name, v.fact_label) for v in fb.check()] == [("OVERLAP", "trade")]
     clock.advance(timedelta(hours=2))
     with pytest.raises(OverlapError):
         trade.patch(price=12, valid_from=utc(2026, 1, 1), valid_to=utc(2026, 2, 1))

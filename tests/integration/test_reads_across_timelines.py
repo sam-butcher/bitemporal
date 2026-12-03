@@ -108,7 +108,7 @@ def test_changes_lists_everything_one_correction_recorded(scenario):
         (100.0, utc(2026, 1, 1), None)]
     assert [(v.daily_rate, v.valid.start, v.valid.end) for v in correction.asserted] == [
         (100.0, utc(2026, 1, 1), utc(2026, 2, 15)), (211.0, utc(2026, 2, 15), None)]
-    assert fb.changes(system_at=utc(2026, 3, 15, 11)).asserted == []
+    assert fb.changes(system_at=utc(2026, 3, 15, 11)).asserted == ()
 
 
 def test_facts_about_an_entity(scenario):

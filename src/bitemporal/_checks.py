@@ -26,11 +26,11 @@ class Invariant(Enum):
 class Violation:
     """An invariant that some versions break: their fact type's label, and their IIDs."""
     invariant: Invariant
-    fact_type: str
+    fact_label: str
     iids: tuple[str, ...]
 
     def __str__(self) -> str:
-        return f"{self.fact_type} {', '.join(self.iids)}: {self.invariant.value}"
+        return f"{self.fact_label} {', '.join(self.iids)}: {self.invariant.value}"
 
 
 def check_database(driver: Driver, database: str) -> list[Violation]:
@@ -49,10 +49,10 @@ def _overlaps(tx: Transaction) -> list[Violation]:
     pairs = {(row.get("type").get_label(), tuple(sorted((row.get(_queries.VERSION_NAME).get_iid(),
                                                          row.get("other").get_iid()))))
              for row in _driver.rows(tx, _queries.overlapping_current_versions_query())}
-    return [Violation(Invariant.OVERLAP, fact_type, iids) for fact_type, iids in sorted(pairs)]
+    return [Violation(Invariant.OVERLAP, fact_label, iids) for fact_label, iids in sorted(pairs)]
 
 
 def _empty_intervals(tx: Transaction, invariant: Invariant, start_label: str, end_label: str) -> list[Violation]:
     found = {(row.get("type").get_label(), row.get(_queries.VERSION_NAME).get_iid())
              for row in _driver.rows(tx, _queries.empty_interval_query(start_label, end_label))}
-    return [Violation(invariant, fact_type, (iid,)) for fact_type, iid in sorted(found)]
+    return [Violation(invariant, fact_label, (iid,)) for fact_label, iid in sorted(found)]

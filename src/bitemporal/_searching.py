@@ -67,8 +67,8 @@ def changes(context: Context, system_at: datetime) -> Revision:
     at = utc_instant(system_at, "system_at")
     recorded = read_versions(context, context.model.facts.values(), [_queries.recorded_at_pattern(at)])
     return Revision(at,
-                    superseded=_in_order(version for version in recorded if version.system.end == at),
-                    asserted=_in_order(version for version in recorded if version.system.start == at))
+                    superseded=tuple(_in_order(version for version in recorded if version.system.end == at)),
+                    asserted=tuple(_in_order(version for version in recorded if version.system.start == at)))
 
 
 def _field_filter_patterns(context: Context, fact_type: type[Fact], filters: Mapping[str, Any]) -> list[str]:
