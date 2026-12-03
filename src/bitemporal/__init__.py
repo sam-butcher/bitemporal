@@ -21,9 +21,8 @@ from .interval import UNTIL_NEXT_CHANGE, Interval, UntilNextChange
 from .model import Model
 from .records import Entity, Fact, Key, Ref, Role, Subject
 from .results import Revision, Version, WriteResult
-from .splice import UNSET
 from .timeline import Timeline, TimelineHandle
-from .transaction import TimelineWriter, Transaction
+from .transaction import UNSET, TimelineWriter, Transaction
 
 __all__ = [
     "FactBase", "open_driver", "Snapshot", "Model",

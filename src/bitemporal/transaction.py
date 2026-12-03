@@ -17,9 +17,18 @@ from .fields import Cardinality, FieldInfo
 from .interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
 from .records import Content, Fact, FactT, Ref, TimelineKey, coerce_content, referenced_entities
 from .results import WriteResult
-from .splice import UNSET, Change, OnGap, Patch, Replace, Retract, values_written
+from .splice import Change, OnGap, Patch, Replace, Retract, values_written
 from .values import optional_utc_instant, utc_instant
 from .writing import TimelineChanges
+
+
+class _Unset:
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
+"""Patch value that clears an optional field (or empties a sequence field)."""
 
 
 class Transaction:
