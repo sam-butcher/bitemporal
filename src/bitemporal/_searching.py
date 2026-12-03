@@ -55,7 +55,7 @@ def diff(context: Context, fact_type: type[Fact], *, valid_at: datetime, then: d
         before = _by_timeline(reader.read(fact_type, [then_belief]))
         after = _by_timeline(reader.read(fact_type, [now_belief]))
     differing = []
-    for timeline in sorted(before.keys() | after.keys(), key=repr):
+    for timeline in sorted(before.keys() | after.keys()):
         then_version, now_version = before.get(timeline), after.get(timeline)
         if _fact_of(then_version) != _fact_of(now_version):
             differing.append((then_version, now_version))
@@ -103,4 +103,4 @@ def _fact_of(version: Version[Any] | None) -> Fact | None:
 
 def _in_order(versions: Iterable[Version[FactT]]) -> list[Version[FactT]]:
     """Versions in a stable order: by timeline, then valid time."""
-    return sorted(versions, key=lambda version: (repr(_timeline_of(version)), version.valid.start))
+    return sorted(versions, key=lambda version: (_timeline_of(version), version.valid.start))

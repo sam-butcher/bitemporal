@@ -22,6 +22,7 @@ from bitemporal import (
 from bitemporal._coercion import coerce_content, coerce_identity
 from bitemporal._fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
 from bitemporal._model import AttributeType
+from bitemporal._records import TimelineKey
 from bitemporal._schema import base_schema
 from bitemporal._schema.definitions import parse_schema
 
@@ -288,3 +289,13 @@ def test_field_name_is_validated():
     with pytest.raises(ModelError, match="role name 'subject' is reserved"):
         class Sneakier(Fact):
             who: Subject[Person] = Field(name="subject")
+
+
+def test_timelines_sort_by_fact_type_label_then_identity_values():
+    class Invoice(Fact):
+        number: FactId[int]
+        payer: Role[Person]
+
+    nine, ten = TimelineKey(Invoice, {"number": 9}), TimelineKey(Invoice, {"number": 10})
+    contacts = TimelineKey(Contacts, {"person": Person.ref("P")})
+    assert sorted([ten, nine, contacts]) == [contacts, nine, ten]  # 9 before 10, as values rather than text

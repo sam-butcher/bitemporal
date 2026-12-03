@@ -376,14 +376,24 @@ Content = Mapping[str, Any]
 """A fact's non-identifying field values, by field name."""
 
 
+@functools.total_ordering
 @dataclass(frozen=True)
 class TimelineKey(Generic[FactT]):
-    """What identifies one timeline: a fact type and its identity."""
+    """What identifies one timeline: a fact type and its identity. Timelines sort by fact type label,
+    then identity."""
     fact_type: type[FactT]
     identity: Identity
 
     def __hash__(self) -> int:
         return hash((self.fact_type, frozenset(self.identity.items())))
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, TimelineKey):
+            return NotImplemented
+        return self._sort_key() < other._sort_key()
+
+    def _sort_key(self) -> tuple[str, tuple[Any, ...]]:
+        return self.fact_type.typeql_label, tuple(self.identity[name] for name in self.fact_type.identity_fields())
 
     def __repr__(self) -> str:
         identity = ", ".join(f"{name}={value!r}" for name, value in self.identity.items())
