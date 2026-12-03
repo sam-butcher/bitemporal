@@ -144,12 +144,12 @@ class FactBase:
     # ------------------------------------------------------------------ facts
 
     @overload
-    def timeline(self, fact_type: type[FactT], **subjects: Any) -> TimelineHandle[FactT]: ...
+    def timeline(self, fact_type: type[FactT], **identity: Any) -> TimelineHandle[FactT]: ...
     @overload
-    def timeline(self, fact_type: str, **subjects: Any) -> TimelineHandle[Fact]: ...
-    def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineHandle[Any]:
-        """A handle on one fact's timeline, identified by its subject role players."""
-        return TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, subjects))
+    def timeline(self, fact_type: str, **identity: Any) -> TimelineHandle[Fact]: ...
+    def timeline(self, fact_type: type[Fact] | str, **identity: Any) -> TimelineHandle[Any]:
+        """A handle on one fact's timeline, given its identity: ``employee=alex``."""
+        return TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, identity))
 
     def transaction(self) -> Transaction:
         """Several writes with one system time and one commit: ``with fb.transaction() as tx: ...``."""
@@ -157,14 +157,14 @@ class FactBase:
 
     @overload
     def get(self, fact_type: type[FactT], *, valid_at: datetime,
-            known_at: datetime | None = None, **subjects: Any) -> Version[FactT] | None: ...
+            known_at: datetime | None = None, **identity: Any) -> Version[FactT] | None: ...
     @overload
     def get(self, fact_type: str, *, valid_at: datetime,
-            known_at: datetime | None = None, **subjects: Any) -> Version[Fact] | None: ...
+            known_at: datetime | None = None, **identity: Any) -> Version[Fact] | None: ...
     def get(self, fact_type: type[Fact] | str, *, valid_at: datetime,
-            known_at: datetime | None = None, **subjects: Any) -> Version[Any] | None:
-        """Shorthand for ``timeline(fact_type, **subjects).get(valid_at=..., known_at=...)``."""
-        return self.timeline(fact_type, **subjects).get(valid_at=valid_at, known_at=known_at)
+            known_at: datetime | None = None, **identity: Any) -> Version[Any] | None:
+        """Shorthand for ``timeline(fact_type, **identity).get(valid_at=..., known_at=...)``."""
+        return self.timeline(fact_type, **identity).get(valid_at=valid_at, known_at=known_at)
 
     # ------------------------------------------------------------------ reads across timelines
 
@@ -179,7 +179,7 @@ class FactBase:
              where: Condition | None = None, match: str | None = None, **filters: Any) -> list[Version[Any]]:
         """The facts that hold at ``valid_at``, as believed now (or at ``known_at``), that pass every filter.
 
-        ``**filters`` match a field's value: an entity or ``Ref`` for a role (subjects included), a value
+        ``**filters`` match a field's value: an entity or ``Ref`` for a role (identifying ones included), a value
         for an attribute, or one element for a sequence field. ``where=`` compares attributes:
         ``where=(F.daily_rate > 200) & (F.note == "x")``. ``match=`` is a raw TypeQL pattern in which
         ``$f`` is the fact: ``match='$f links (employer: $c); $c has name "Acme";'``.
@@ -262,12 +262,12 @@ class Snapshot:
         return f"Snapshot(valid_at={self._valid_at.isoformat()}, known_at={self._known_at.isoformat()})"
 
     @overload
-    def get(self, fact_type: type[FactT], **subjects: Any) -> Version[FactT] | None: ...
+    def get(self, fact_type: type[FactT], **identity: Any) -> Version[FactT] | None: ...
     @overload
-    def get(self, fact_type: str, **subjects: Any) -> Version[Fact] | None: ...
-    def get(self, fact_type: type[Fact] | str, **subjects: Any) -> Version[Any] | None:
+    def get(self, fact_type: str, **identity: Any) -> Version[Fact] | None: ...
+    def get(self, fact_type: type[Fact] | str, **identity: Any) -> Version[Any] | None:
         """The version of one timeline that held at the snapshot's point."""
-        handle = TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, subjects))
+        handle = TimelineHandle(self._ctx, self._ctx.timeline_key(fact_type, identity))
         return handle.get(valid_at=self._valid_at, known_at=self._known_at)
 
     @overload

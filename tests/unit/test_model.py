@@ -6,7 +6,7 @@ import pytest
 
 from bitemporal import Add, Entity, Fact, Field, InvalidFactError, Key, Model, ModelError, Ref, Remove, Role, Subject
 from bitemporal.fields import Cardinality, FieldKind, class_label
-from bitemporal.records import coerce_content, coerce_subjects
+from bitemporal.records import coerce_content, coerce_identity
 
 
 class Person(Entity):
@@ -81,7 +81,7 @@ def test_fact_values_are_coerced_and_checked():
     e = Employment(employee=Person.ref("P-1"), employer=acme, daily_rate=100)
     assert e.daily_rate == 100.0 and isinstance(e.daily_rate, float)
     assert e.employer == Ref(Company, "Acme")
-    assert e.subjects() == {"employee": Person.ref("P-1")}
+    assert e.identity() == {"employee": Person.ref("P-1")}
     assert e.content() == {"employer": acme, "manager": None, "daily_rate": 100.0, "note": None}
 
 
@@ -137,10 +137,10 @@ def test_sequence_edits_are_checked_like_the_elements_they_carry():
         coerce_content(Contacts, {"emails": Remove(3)}, partial=True)
 
 
-def test_coerce_subjects_and_content():
-    assert coerce_subjects(Employment, {"employee": Person.ref("P")}) == {"employee": Person.ref("P")}
+def test_coerce_identity_and_content():
+    assert coerce_identity(Employment, {"employee": Person.ref("P")}) == {"employee": Person.ref("P")}
     with pytest.raises(InvalidFactError, match="identified by"):
-        coerce_subjects(Employment, {"employer": Company.ref("A")})
+        coerce_identity(Employment, {"employer": Company.ref("A")})
     assert coerce_content(Employment, {"daily_rate": 3}, partial=True) == {"daily_rate": 3.0}
     with pytest.raises(InvalidFactError, match="identify the timeline"):
         coerce_content(Employment, {"employee": Person.ref("Q")}, partial=True)

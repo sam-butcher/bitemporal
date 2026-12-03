@@ -324,22 +324,23 @@ class Fact(_Record):
         return fields
 
     @classmethod
-    def subject_fields(cls) -> dict[str, FieldInfo]:
+    def identity_fields(cls) -> dict[str, FieldInfo]:
+        """The fields that identify a timeline: its subjects."""
         return {name: field for name, field in cls.fields().items() if field.kind is FieldKind.SUBJECT}
 
     @classmethod
     def content_fields(cls) -> dict[str, FieldInfo]:
         return {name: field for name, field in cls.fields().items() if field.kind is not FieldKind.SUBJECT}
 
-    def subjects(self) -> dict[str, Ref[Any]]:
-        return {name: getattr(self, name) for name in type(self).subject_fields()}
+    def identity(self) -> dict[str, Ref[Any]]:
+        return {name: getattr(self, name) for name in type(self).identity_fields()}
 
     def content(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in type(self).content_fields()}
 
 
-Subjects = Mapping[str, Ref[Any]]
-"""A timeline's identifying role players, by subject field name."""
+Identity = Mapping[str, Ref[Any]]
+"""What identifies a timeline: its identity fields' values, by field name."""
 
 Content = Mapping[str, Any]
 """A fact's non-identifying field values, by field name."""
@@ -347,16 +348,16 @@ Content = Mapping[str, Any]
 
 @dataclass(frozen=True)
 class TimelineKey(Generic[FactT]):
-    """What identifies one timeline: a fact type and its subject role players."""
+    """What identifies one timeline: a fact type and its identity."""
     fact_type: type[FactT]
-    subjects: Subjects
+    identity: Identity
 
     def __hash__(self) -> int:
-        return hash((self.fact_type, frozenset(self.subjects.items())))
+        return hash((self.fact_type, frozenset(self.identity.items())))
 
     def __repr__(self) -> str:
-        subjects = ", ".join(f"{name}={ref!r}" for name, ref in self.subjects.items())
-        return f"{self.fact_type.__name__}({subjects})"
+        identity = ", ".join(f"{name}={value!r}" for name, value in self.identity.items())
+        return f"{self.fact_type.__name__}({identity})"
 
 
 def referenced_entities(fact_type: type[Fact], content: Content) -> list[Ref[Any]]:
@@ -373,17 +374,17 @@ def referenced_entities(fact_type: type[Fact], content: Content) -> list[Ref[Any
     return refs
 
 
-def coerce_subjects(fact_type: type[Fact], subjects: Mapping[str, Any]) -> dict[str, Ref[Any]]:
-    """Validate the identifying role players of one timeline."""
-    expected = fact_type.subject_fields()
-    if set(subjects) != set(expected):
-        missing, extra = set(expected) - set(subjects), set(subjects) - set(expected)
+def coerce_identity(fact_type: type[Fact], identity: Mapping[str, Any]) -> dict[str, Ref[Any]]:
+    """Validate what identifies one timeline: a value for each identity field, and nothing else."""
+    expected = fact_type.identity_fields()
+    if set(identity) != set(expected):
+        missing, extra = set(expected) - set(identity), set(identity) - set(expected)
         detail = "; ".join(filter(None, [
             f"missing {sorted(missing)}" if missing else "",
-            f"not subjects: {sorted(extra)}" if extra else "",
+            f"not identifying: {sorted(extra)}" if extra else "",
         ]))
         raise InvalidFactError(f"{fact_type.__name__} timelines are identified by {sorted(expected)} ({detail})")
-    return {name: _coerce_field(field, subjects[name], fact_type.__name__) for name, field in expected.items()}
+    return {name: _coerce_field(field, identity[name], fact_type.__name__) for name, field in expected.items()}
 
 
 def coerce_filters(fact_type: type[Fact], filters: Mapping[str, Any]) -> dict[str, Any]:
@@ -407,8 +408,8 @@ def coerce_content(fact_type: type[Fact], content: Content, *, partial: bool) ->
     fields = fact_type.content_fields()
     unknown = set(content) - set(fields)
     if unknown:
-        subjects = unknown & set(fact_type.subject_fields())
-        hint = f" ({sorted(subjects)} identify the timeline and can't be changed)" if subjects else ""
+        identifying = unknown & set(fact_type.identity_fields())
+        hint = f" ({sorted(identifying)} identify the timeline and can't be changed)" if identifying else ""
         raise InvalidFactError(f"{fact_type.__name__} has no content field(s) {sorted(unknown)}{hint}")
     names = content if partial else fields
     return {name: _coerce_content_value(fields[name], content.get(name, _MISSING), fact_type.__name__, partial)

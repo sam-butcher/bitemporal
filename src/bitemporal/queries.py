@@ -83,10 +83,10 @@ VERSION = f"${VERSION_NAME}"
 
 def timeline_pattern(timeline: TimelineKey[Any]) -> str:
     """Binds ``$f`` to every version (current or not) of the timeline."""
-    fields = timeline.fact_type.subject_fields()
+    fields = timeline.fact_type.identity_fields()
     links = ", ".join(f"{fields[name].label}: $s{i}" for i, name in enumerate(fields))
     lines = [f"{VERSION} isa! {timeline.fact_type.typeql_label}, links ({links});"]
-    lines += [entity_pattern(f"$s{i}", timeline.subjects[name]) for i, name in enumerate(fields)]
+    lines += [entity_pattern(f"$s{i}", timeline.identity[name]) for i, name in enumerate(fields)]
     return "\n  ".join(lines)
 
 
@@ -224,7 +224,7 @@ class _EntityVariables:
 
 def _new_version_statement(variable: str, timeline: TimelineKey[Any], version: NewVersion,
                            entities: _EntityVariables, system_from: datetime) -> str:
-    values = {**version.content, **timeline.subjects}
+    values = {**version.content, **timeline.identity}
     links, ownerships = [], []
     for name, field in timeline.fact_type.fields().items():
         for value in _values_of(values.get(name), field.cardinality):

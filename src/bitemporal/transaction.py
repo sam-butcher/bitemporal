@@ -77,12 +77,12 @@ class Transaction:
         return self._require_open()
 
     @overload
-    def timeline(self, fact_type: type[FactT], **subjects: Any) -> TimelineWriter[FactT]: ...
+    def timeline(self, fact_type: type[FactT], **identity: Any) -> TimelineWriter[FactT]: ...
     @overload
-    def timeline(self, fact_type: str, **subjects: Any) -> TimelineWriter[Fact]: ...
-    def timeline(self, fact_type: type[Fact] | str, **subjects: Any) -> TimelineWriter[Any]:
-        """The writes to one fact's timeline, identified by its subject role players."""
-        return TimelineWriter(self, self._ctx.timeline_key(fact_type, subjects))
+    def timeline(self, fact_type: str, **identity: Any) -> TimelineWriter[Fact]: ...
+    def timeline(self, fact_type: type[Fact] | str, **identity: Any) -> TimelineWriter[Any]:
+        """The writes to one fact's timeline, given its identity: ``employee=alex``."""
+        return TimelineWriter(self, self._ctx.timeline_key(fact_type, identity))
 
     def _apply_change(self, timeline: TimelineKey[Any], change: Change, valid_from: datetime | None,
                      valid_to: ValidTo) -> WriteResult:
@@ -124,8 +124,8 @@ class TimelineWriter(Generic[FactT]):
         return self._timeline.fact_type
 
     @property
-    def subjects(self) -> dict[str, Ref[Any]]:
-        return dict(self._timeline.subjects)
+    def identity(self) -> dict[str, Ref[Any]]:
+        return dict(self._timeline.identity)
 
     def __repr__(self) -> str:
         return f"TimelineWriter({self._timeline!r})"

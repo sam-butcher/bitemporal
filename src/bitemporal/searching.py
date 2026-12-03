@@ -88,7 +88,7 @@ def _fact_types_involving(context: Context, entity_type: type[Entity]) -> list[t
 
 
 def _timeline_of(version: Version[FactT]) -> TimelineKey[FactT]:
-    return TimelineKey(type(version.fact), version.fact.subjects())
+    return TimelineKey(type(version.fact), version.fact.identity())
 
 
 def _by_timeline(versions: Iterable[Version[FactT]]) -> dict[TimelineKey[FactT], Version[FactT]]:

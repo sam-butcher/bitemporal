@@ -94,7 +94,7 @@ class Timeline(Sequence[Version[FactT]]):
 
 
 class TimelineHandle(Generic[FactT]):
-    """All the versions of one fact that share the same subjects."""
+    """All the versions of one fact: those that share one identity."""
 
     def __init__(self, context: Context, timeline: TimelineKey[FactT]):
         self._ctx = context
@@ -105,8 +105,8 @@ class TimelineHandle(Generic[FactT]):
         return self._timeline.fact_type
 
     @property
-    def subjects(self) -> dict[str, Ref[Any]]:
-        return dict(self._timeline.subjects)
+    def identity(self) -> dict[str, Ref[Any]]:
+        return dict(self._timeline.identity)
 
     def __repr__(self) -> str:
         return f"TimelineHandle({self._timeline!r})"
