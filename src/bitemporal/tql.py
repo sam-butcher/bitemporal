@@ -8,24 +8,23 @@ times must be timezone-aware, and variables must be TypeQL variable names.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from . import _queries
 from ._errors import InvalidFactError
+from ._fields import VALUE_TYPES
 from ._values import coerce_value, utc_instant
 
 if TYPE_CHECKING:
     from ._records import Fact
 
 _VARIABLE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_-]*")
-_LITERAL_TYPES = (bool, int, float, Decimal, str, datetime, date)  # bool before int, datetime before date
 
 
 def literal(value: Any) -> str:
     """``value`` as a TypeQL literal: a string, boolean, integer, double, decimal, date or ``datetime-tz``."""
-    value_type = next((candidate for candidate in _LITERAL_TYPES if isinstance(value, candidate)), None)
+    value_type = next((candidate for candidate in VALUE_TYPES if isinstance(value, candidate)), None)
     if value_type is None:
         raise InvalidFactError(f"no TypeQL literal for {value!r}")
     return _queries.literal(coerce_value(value, value_type, "value"), value_type)

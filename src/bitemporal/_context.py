@@ -35,7 +35,7 @@ class Context:
         """The model's fact type for a class or a TypeQL label. A label the model lacks is built from the
         database's schema, and the model grows to include it and the entity types its roles need."""
         if isinstance(which, str) and which not in self.model.facts:
-            schema = _driver.type_schema(self.driver, self.database)
+            schema = _driver.schema(self.driver, self.database)
             self.model = self.model.with_types(types_from_schema(schema, which, self.model))
         return self.model.fact_type(which)
 

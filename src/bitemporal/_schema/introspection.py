@@ -1,7 +1,7 @@
 """Building fact and entity classes from a database's schema, for the string API (design §3, §5.4).
 
 TypeDB can't query annotations such as ``@card`` and ``@key``, so the classes are built from the
-canonical ``define`` text that ``type_schema()`` exports. Only the shapes this library's own schema
+canonical ``define`` text that ``schema()`` exports. Only the shapes this library's own schema
 generation produces are accepted; anything else raises :class:`SchemaMismatchError`.
 """
 
