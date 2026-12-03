@@ -16,7 +16,8 @@ dependencies = ["typedb-driver>=3.15,<3.16"]
 bitemporal = "bitemporal.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11"]
+pandas = ["pandas>=2"]
+dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11", "pandas>=2", "pandas-stubs>=2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bitemporal"]

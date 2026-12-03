@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import datetime
-from typing import Any, Generic, overload
+from typing import TYPE_CHECKING, Any, Generic, overload
 
 from . import queries
 from ._context import Context
@@ -20,6 +20,11 @@ from .results import Version, WriteResult
 from .splice import OnGap
 from .transaction import TimelineWriter, Transaction
 from .values import optional_utc_instant, utc_instant
+
+if TYPE_CHECKING:
+    import pandas
+
+TIME_COLUMNS = ("valid_from", "valid_to", "system_from", "system_to")
 
 
 class Timeline(Sequence[Version[FactT]]):
@@ -65,10 +70,27 @@ class Timeline(Sequence[Version[FactT]]):
         ``system_from`` and ``system_to``. Role players stay ``Ref``s; open ends are None."""
         rows = []
         for version in self._versions:
+            times = (version.valid.start, version.valid.end, version.system.start, version.system.end)
             rows.append({**{name: getattr(version.fact, name) for name in type(version.fact).fields()},
-                         "valid_from": version.valid.start, "valid_to": version.valid.end,
-                         "system_from": version.system.start, "system_to": version.system.end})
+                         **dict(zip(TIME_COLUMNS, times, strict=True))})
         return rows
+
+    def to_pandas(self) -> pandas.DataFrame:
+        """:meth:`to_rows` as a DataFrame. The four time columns are UTC timestamps, with ``NaT`` for an
+        open end. Needs pandas: ``pip install 'bitemporal[pandas]'``."""
+        try:
+            import pandas
+        except ImportError:
+            raise ImportError("Timeline.to_pandas() needs pandas: pip install 'bitemporal[pandas]'") from None
+        frame = pandas.DataFrame(self.to_rows(), columns=self._columns())
+        for column in TIME_COLUMNS:
+            frame[column] = pandas.to_datetime(frame[column], utc=True)
+        return frame
+
+    def _columns(self) -> list[str]:
+        """Each field's name, then the time columns. An empty timeline has only the time columns."""
+        fields = list(type(self._versions[0].fact).fields()) if self._versions else []
+        return [*fields, *TIME_COLUMNS]
 
 
 class TimelineHandle(Generic[FactT]):

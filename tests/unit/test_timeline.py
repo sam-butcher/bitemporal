@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+import pandas
 import pytest
 
 from bitemporal import Entity, Fact, Interval, InvalidFactError, Key, Subject, Timeline, Version
@@ -46,3 +47,12 @@ def test_to_rows_flattens_each_version():
         "person": alex, "amount": 1.0,
         "valid_from": day(0), "valid_to": day(10), "system_from": day(100), "system_to": None,
     }]
+
+
+def test_to_pandas_gives_one_row_per_version_with_utc_time_columns():
+    frame = Timeline([version(1, 0, 10, "a"), version(2, 10, None, "b")]).to_pandas()
+    assert list(frame.columns) == ["person", "amount", "valid_from", "valid_to", "system_from", "system_to"]
+    assert list(frame["amount"]) == [1.0, 2.0] and frame["person"][0] == alex
+    assert all(str(frame[column].dt.tz) == "UTC" for column in ["valid_from", "valid_to", "system_from", "system_to"])
+    assert frame["valid_to"][0] == day(10) and pandas.isna(frame["valid_to"][1])
+    assert list(Timeline([]).to_pandas().columns) == ["valid_from", "valid_to", "system_from", "system_to"]
