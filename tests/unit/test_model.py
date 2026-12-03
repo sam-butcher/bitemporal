@@ -19,7 +19,7 @@ from bitemporal import (
     Role,
     Subject,
 )
-from bitemporal.definitions import parse_definitions
+from bitemporal.definitions import parse_schema
 from bitemporal.fields import RESERVED_LABELS, Cardinality, FieldKind, class_label
 from bitemporal.model import AttributeType
 from bitemporal.records import coerce_content, coerce_identity
@@ -227,7 +227,7 @@ def test_a_fact_id_label_cannot_also_be_ordinary_content():
 
 
 def test_the_reserved_labels_are_the_base_schema_s_types():
-    assert set(parse_definitions(base_schema())) == RESERVED_LABELS
+    assert set(parse_schema(base_schema()).types) == RESERVED_LABELS
 
 
 def test_model_rejects_label_clashes():

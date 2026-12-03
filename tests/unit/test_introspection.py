@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 
 from bitemporal import Entity, Fact, ModelError, SchemaMismatchError
-from bitemporal.definitions import Definition, parse_definitions
+from bitemporal.definitions import Definition, parse_schema
 from bitemporal.fields import Cardinality, FieldKind
 from bitemporal.introspection import types_from_schema
 from bitemporal.model import Model
@@ -32,11 +32,25 @@ def build(*definitions, label="contract", model=()):
 
 
 def test_parsing_canonical_define_text():
-    definitions = parse_definitions(BASE + PERSON)
+    definitions = parse_schema(BASE + PERSON).types
     assert definitions["person"] == Definition(
         "entity", "person", (), (("owns", "person-id", "@key"), ("plays", "contract:worker")))
     assert definitions["bitemporal-fact"].annotations == ("@abstract",)
     assert definitions["valid-from"].clauses == (("value", "datetime-tz"),)
+
+
+def test_parsing_functions_and_string_literals():
+    parsed = parse_schema("""define
+  attribute code, value string @regex("a;b, c");
+  fun same($a: code) -> { code }:
+    match
+      { $a == $b; } or { $b has name "x;y"; };
+    return { $b };
+  entity thing, owns code;""")
+    assert parsed.types["code"].clauses == (("value", "string", '@regex("a;b,', 'c")'),)
+    assert parsed.types["thing"].clauses == (("owns", "code"),)
+    assert parsed.functions == {
+        "same": 'fun same($a: code) -> { code }: match { $a == $b; } or { $b has name "x;y"; }; return { $b }'}
 
 
 def test_building_a_fact_and_its_players():

@@ -3,7 +3,7 @@
 import pytest
 
 from bitemporal import Fact, FactBase, ModelError, SchemaMismatchError
-from bitemporal.definitions import parse_definitions
+from bitemporal.definitions import parse_schema
 from bitemporal.schema import domain_schema
 
 from .conftest import utc
@@ -30,7 +30,7 @@ def defined_types(fact_base):
     """Each type the model defines, with its clauses in no particular order: the exported schema sorts
     them, while the library writes them in the order the Python fields are declared."""
     return {label: (d.kind, d.annotations, set(d.clauses))
-            for label, d in parse_definitions(domain_schema(fact_base.model)).items()}
+            for label, d in parse_schema(domain_schema(fact_base.model)).types.items()}
 
 
 def test_reading_and_writing_a_fact_type_by_label(fb, clock):

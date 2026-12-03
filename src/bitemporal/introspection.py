@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from functools import reduce
 from typing import Any
 
-from .definitions import Definition, parse_definitions
+from .definitions import ABSTRACT_ANNOTATION, KEY_ANNOTATION, Definition, parse_schema
 from .errors import ModelError, SchemaMismatchError
 from .fields import BASE_FACT_LABEL, FACT_ID_LABEL, RESERVED_FIELD_NAMES, VALUE_TYPES, Cardinality, Field, field_label
 from .model import Model
@@ -23,14 +23,12 @@ from .records import Entity, Fact, FactId, Key, Role, Subject
 
 _VALUE_TYPES_BY_NAME = {name: value_type for value_type, name in VALUE_TYPES.items()}
 _CARDINALITIES_BY_ANNOTATION = {cardinality.typeql_annotation: cardinality for cardinality in Cardinality}
-_KEY_ANNOTATION = "@key"
-_ABSTRACT_ANNOTATION = "@abstract"
 
 
 def types_from_schema(schema: str, fact_label: str, model: Model) -> list[type[Entity] | type[Fact]]:
     """A class for the fact type ``fact_label``, plus one for each entity type its roles need that
     ``model`` lacks: the players, their supertypes and their subtypes."""
-    builder = _ClassBuilder(parse_definitions(schema), model)
+    builder = _ClassBuilder(parse_schema(schema).types, model)
     builder.fact(fact_label)
     return list(builder.built.values())
 
@@ -65,7 +63,7 @@ class _ClassBuilder:
             assert issubclass(known, Entity)
             return known
         definition = self._definition(label, "entity")
-        if set(definition.annotations) - {_ABSTRACT_ANNOTATION}:
+        if set(definition.annotations) - {ABSTRACT_ANNOTATION}:
             raise SchemaMismatchError(f"'{label}': unexpected {' '.join(definition.annotations)}")
         supertype: type[Entity] = Entity
         fields = _Fields(label)
@@ -76,7 +74,7 @@ class _ClassBuilder:
                 fields.add(clause[1], self._entity_attribute_annotation(label, clause))
             elif clause[0] != "plays":
                 raise SchemaMismatchError(f"'{label}': unexpected '{' '.join(clause)}'")
-        is_abstract = _ABSTRACT_ANNOTATION in definition.annotations
+        is_abstract = ABSTRACT_ANNOTATION in definition.annotations
         entity_type = _create_class(supertype, label, fields, {"abstract": is_abstract})
         self.built[label] = entity_type
         for subtype in self._subtypes(label):
@@ -122,7 +120,7 @@ class _ClassBuilder:
 
     def _entity_attribute_annotation(self, owner: str, clause: tuple[str, ...]) -> Any:
         """The annotation for ``owns <attribute> @key`` or ``owns <attribute> @card(...)``."""
-        if clause[2:] == (_KEY_ANNOTATION,):
+        if clause[2:] == (KEY_ANNOTATION,):
             return Key[self._value_type(owner, clause[1])]  # type: ignore[misc]
         return self._attribute_annotation(owner, clause)
 

@@ -13,22 +13,20 @@ from typedb.driver import (
     DriverTlsConfig,
     TransactionType,
     TypeDB,
-    TypeDBDriverException,
 )
 
 from . import _driver, queries, searching
 from ._context import Context
 from .checks import Violation, check_database
 from .clock import Clock, SystemClock
-from .definitions import parse_definitions
-from .errors import DestructiveChangeError
+from .definitions import SchemaDefinitions, parse_schema
 from .filters import Condition
-from .migration import SchemaChange, migration_queries, plan_migration
+from .migration import SchemaChange, plan_migration
 from .model import Model
 from .reading import read_entity
 from .records import Entity, Fact, FactT, Ref, to_ref
 from .results import BeliefChange, Revision, Version
-from .schema import FUNCTION_NAMES, base_schema, define_function, domain_schema, full_schema, redefine_function
+from .schema import FUNCTION_NAMES, full_schema, wanted_schema
 from .timeline import TimelineHandle
 from .transaction import Transaction
 from .values import utc_instant
@@ -108,46 +106,26 @@ class FactBase:
         """Bring the database's schema in line with the model, creating the database if needed. Safe to
         run repeatedly. Returns the schema changes, which ``dry_run=True`` only plans.
 
-        The model's types and the library's own are compared with the database's, clause by clause; other
-        types are never touched. Additive changes are made. If any change is destructive, meaning it could
-        invalidate existing data, :class:`DestructiveChangeError` lists them all and nothing is changed,
-        unless ``allow_destructive=True``. TypeDB still refuses a change that existing data violates.
+        The model's types and the library's own types and functions are compared with the database's;
+        other types and functions are never touched. The changes are made in one transaction. If any is
+        destructive, meaning it could invalidate existing data, :class:`DestructiveChangeError` lists them
+        all and nothing is changed, unless ``allow_destructive=True``. TypeDB still refuses a change that
+        existing data violates.
         """
-        changes = self._planned_migration()
+        exists = self.driver.databases.contains(self.database)
+        live = parse_schema(_driver.schema(self.driver, self.database)) if exists else SchemaDefinitions()
+        plan = plan_migration(live, wanted_schema(self.model, live.types), FUNCTION_NAMES)
         if dry_run:
-            return changes
-        destructive = [change for change in changes if change.is_destructive]
-        if destructive and not allow_destructive:
-            raise DestructiveChangeError(
-                "these changes could invalidate existing data; pass allow_destructive=True to make them:\n  "
-                + "\n  ".join(map(str, destructive)))
-        if not self.driver.databases.contains(self.database):
+            return list(plan.changes)
+        plan.check_allowed(allow_destructive)
+        if not exists:
             self.driver.databases.create(self.database)
-        if changes:
-            self._run_schema_queries(*migration_queries(changes))
-        for name in FUNCTION_NAMES:
-            self._define_or_redefine_function(name)
-        return changes
-
-    def _planned_migration(self) -> list[SchemaChange]:
-        live = (parse_definitions(_driver.type_schema(self.driver, self.database))
-                if self.driver.databases.contains(self.database) else {})
-        return plan_migration(live, parse_definitions(base_schema() + domain_schema(self.model)))
-
-    def _define_or_redefine_function(self, name: str) -> None:
-        try:
-            self._run_schema_queries(define_function(name, self.model))
-        except TypeDBDriverException as e:
-            if not _driver.has_code(e, _driver.FUNCTION_EXISTS):
-                raise
-            self._run_schema_queries(redefine_function(name, self.model))
-
-    def _run_schema_queries(self, *typeql: str) -> None:
-        """Run the queries in one schema transaction and commit it."""
-        with self._ctx.transaction(TransactionType.SCHEMA) as tx:
-            for query in typeql:
-                tx.query(query).resolve()
-            tx.commit()
+        if plan.changes:
+            with self._ctx.transaction(TransactionType.SCHEMA) as tx:
+                for query in plan.queries():
+                    tx.query(query).resolve()
+                tx.commit()
+        return list(plan.changes)
 
     # ------------------------------------------------------------------ entities
 

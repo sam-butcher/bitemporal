@@ -11,6 +11,9 @@ from enum import Enum
 from typedb.driver import Driver, Transaction, TransactionType
 
 from . import _driver, queries
+from .definitions import parse_schema
+from .fields import BASE_FACT_LABEL
+from .schema import OVERLAP_FUNCTION
 
 
 class Invariant(Enum):
@@ -31,16 +34,15 @@ class Violation:
 
 
 def check_database(driver: Driver, database: str) -> list[Violation]:
-    """Every violation in ``database``, in one read transaction."""
+    """Every violation in ``database``, in one read transaction. A database with no fact types has nothing to
+    check, and TypeDB rejects the checks' queries; nor does it have the overlap function (design §3)."""
+    schema = parse_schema(_driver.schema(driver, database))
+    if not any(("sub", BASE_FACT_LABEL) in definition.clauses for definition in schema.types.values()):
+        return []
     with _driver.transaction(driver, database, TransactionType.READ) as tx:
-        return check(tx)
-
-
-def check(tx: Transaction) -> list[Violation]:
-    """Every violation visible to ``tx``."""
-    return [*_overlaps(tx),
-            *_empty_intervals(tx, Invariant.SYSTEM_INTERVAL, "system-from", "system-to"),
-            *_empty_intervals(tx, Invariant.VALID_INTERVAL, "valid-from", "valid-to")]
+        return [*(_overlaps(tx) if OVERLAP_FUNCTION in schema.functions else []),
+                *_empty_intervals(tx, Invariant.SYSTEM_INTERVAL, "system-from", "system-to"),
+                *_empty_intervals(tx, Invariant.VALID_INTERVAL, "valid-from", "valid-to")]
 
 
 def _overlaps(tx: Transaction) -> list[Violation]:

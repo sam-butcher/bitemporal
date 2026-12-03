@@ -1,14 +1,22 @@
-"""Generating the TypeQL schema for a model, and applying it to a database."""
+"""Generating the TypeQL schema for a model: the base types, the model's own types, and the functions."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from importlib.resources import files
 
-from .fields import FACT_ID_LABEL, VALUE_TYPES, FieldKind
+from .definitions import Definition, SchemaDefinitions, parse_schema
+from .fields import FACT_ID_LABEL, SUBJECT_ROLE, VALUE_TYPES, FieldKind
 from .model import AttributeType, Model
 from .records import Entity, Fact
 
-FUNCTION_NAMES = ("holds-as-of", "holds-at", "overlapping-current-facts")
+OVERLAP_FUNCTION = "overlapping-current-facts"
+FUNCTION_NAMES = ("holds-as-of", "holds-at", OVERLAP_FUNCTION)
+"""The functions the library defines. Migration changes these, and no others."""
+
+SAME_SUBJECTS = ("{ $a links (subject: $s); $b links (subject: $s); "
+                 "not { $a links (subject: $x); not { $b links (subject: $x); }; }; }")
+SAME_FACT_ID = "{ $a has fact-id $id; $b has fact-id $id; }"
 
 
 def _tql(name: str) -> str:
@@ -19,38 +27,39 @@ def base_schema() -> str:
     return _tql("base")
 
 
-SAME_TIMELINE = {
-    FieldKind.SUBJECT: ("{ $a links (subject: $s); $b links (subject: $s); "
-                        "not { $a links (subject: $x); not { $b links (subject: $x); }; }; }"),
-    FieldKind.FACT_ID: "{ $a has fact-id $id; $b has fact-id $id; }",
-}
-"""When two versions of a fact type belong to one timeline, for each way a fact can be identified."""
+def full_schema(model: Model) -> str:
+    """Everything the library defines for ``model`` in an empty database, as one readable TypeQL document."""
+    types = base_schema() + domain_schema(model)
+    return "\n".join([types, *_function_definitions(parse_schema(types).types)])
 
 
-def define_function(name: str, model: Model) -> str:
-    return "define\n" + _function(name, model)
+def wanted_schema(model: Model, live: Mapping[str, Definition]) -> SchemaDefinitions:
+    """What a database whose types are ``live`` should define once migrated: the library's and the model's
+    types, and the library's functions for every type it will then have, the model's or not."""
+    types = parse_schema(base_schema() + domain_schema(model)).types
+    functions = parse_schema("\n".join(_function_definitions({**live, **types}))).functions
+    return SchemaDefinitions(types, functions)
 
 
-def redefine_function(name: str, model: Model) -> str:
-    return "redefine\n" + _function(name, model)
+def _function_definitions(types: Mapping[str, Definition]) -> list[str]:
+    """A ``define`` for each of the library's functions that a schema with ``types`` can have."""
+    branches = _same_timeline_conditions(types)
+    texts = [_tql(name) for name in FUNCTION_NAMES if name != OVERLAP_FUNCTION]
+    if branches:
+        texts.append(_tql(OVERLAP_FUNCTION).replace("SAME_TIMELINE", " or ".join(branches)))
+    return ["define\n" + text for text in texts]
 
 
-def _function(name: str, model: Model) -> str:
-    """A function's definition. In ``overlapping-current-facts``, ``SAME_TIMELINE`` becomes the condition
-    that two versions belong to one timeline: they have the same subjects, or the same FactId. Only the
-    ways the model's facts are identified are included: TypeDB rejects a branch that no type can match."""
-    text = _tql(name)
-    if "SAME_TIMELINE" not in text:
-        return text
-    used = {_identified_by(fact) for fact in model.facts.values()} or {FieldKind.SUBJECT}
-    branches = [condition for kind, condition in SAME_TIMELINE.items() if kind in used]
-    return text.replace("SAME_TIMELINE", " or ".join(branches))
-
-
-def _identified_by(fact_type: type[Fact]) -> FieldKind:
-    """``FACT_ID`` for a fact identified by a FactId, ``SUBJECT`` for one identified by its subjects."""
-    kinds = {field.kind for field in fact_type.identity_fields().values()}
-    return FieldKind.FACT_ID if FieldKind.FACT_ID in kinds else FieldKind.SUBJECT
+def _same_timeline_conditions(types: Mapping[str, Definition]) -> list[str]:
+    """When two versions are one timeline, for each way the schema's facts are identified: by subjects,
+    by a FactId, or both. ``overlapping-current-facts`` matches any of them. TypeDB rejects a branch no type
+    can match, and the function covers every fact type in the database, so the branches come from the
+    database's types, not one model's. With neither, the function can't be defined at all."""
+    clauses = [clause for definition in types.values() for clause in definition.clauses]
+    fact_ids = {label for label, definition in types.items() if ("sub", FACT_ID_LABEL) in definition.clauses}
+    has_subjects = any(clause[0] == "relates" and clause[2:4] == ("as", SUBJECT_ROLE) for clause in clauses)
+    has_fact_ids = any(clause[0] == "owns" and clause[1] in fact_ids for clause in clauses)
+    return [SAME_SUBJECTS] * has_subjects + [SAME_FACT_ID] * has_fact_ids
 
 
 def _plays(model: Model) -> dict[type[Entity], list[str]]:
@@ -115,8 +124,3 @@ def domain_schema(model: Model) -> str:
     blocks += [_entity_definition(entity, plays[entity]) for _, entity in sorted(model.entities.items())]
     blocks += [_fact_definition(field) for _, field in sorted(model.facts.items())]
     return "define\n  " + "\n\n  ".join(blocks) + "\n"
-
-
-def full_schema(model: Model) -> str:
-    """Everything the library defines, as one readable TypeQL document."""
-    return "\n".join([base_schema(), domain_schema(model), *(define_function(name, model) for name in FUNCTION_NAMES)])

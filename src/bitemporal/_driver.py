@@ -15,7 +15,6 @@ from .errors import ConcurrentWriteError
 # TypeDB error codes the library reacts to. The driver exposes them only inside the message text,
 # e.g. "[STC2] Commit in database 'x' failed with isolation conflict: ...".
 ISOLATION_CONFLICT = "STC2"
-FUNCTION_EXISTS = "FUN5"
 
 _CODE = re.compile(r"\[([A-Z]+[0-9]+)\]")
 
@@ -48,6 +47,11 @@ def rows(tx: Transaction, query: str) -> list[ConceptRow]:
 def type_schema(driver: Driver, database: str) -> str:
     """The database's types as canonical ``define`` text, annotations included."""
     return driver.databases.get(database).type_schema()
+
+
+def schema(driver: Driver, database: str) -> str:
+    """The database's types and functions as canonical ``define`` text."""
+    return driver.databases.get(database).schema()
 
 
 def commit(tx: Transaction) -> None:

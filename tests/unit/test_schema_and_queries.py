@@ -6,13 +6,13 @@ import pytest
 
 from bitemporal import Entity, Fact, FactId, Field, Key, Model, Role, Subject
 from bitemporal._driver import _error_codes
-from bitemporal.fields import FieldKind
+from bitemporal.definitions import parse_schema
 from bitemporal.queries import (
     literal,
     timeline_pattern,
 )
 from bitemporal.records import TimelineKey
-from bitemporal.schema import SAME_TIMELINE, define_function, domain_schema
+from bitemporal.schema import OVERLAP_FUNCTION, SAME_FACT_ID, SAME_SUBJECTS, domain_schema, wanted_schema
 
 
 class Person(Entity):
@@ -151,11 +151,15 @@ def test_a_fact_id_subtypes_the_abstract_fact_id_attribute():
     assert timeline_pattern(TimelineKey(Trade, {"trade_id": "T-1"})) == '$f isa! trade, has trade-id "T-1";'
 
 
-def test_the_overlap_function_matches_timelines_in_only_the_ways_the_model_identifies_them():
-    def same_timeline(*fact_types):
-        function = define_function("overlapping-current-facts", Model(fact_types))
-        return [kind for kind, condition in SAME_TIMELINE.items() if condition in function]
+def test_the_overlap_function_matches_timelines_in_the_ways_the_database_s_facts_are_identified():
+    def same_timeline(*fact_types, live=()):
+        live_types = parse_schema(domain_schema(Model(live))).types if live else {}
+        function = wanted_schema(Model(fact_types), live_types).functions.get(OVERLAP_FUNCTION, "")
+        return [name for name, condition in [("subjects", SAME_SUBJECTS), ("fact-id", SAME_FACT_ID)]
+                if condition in function]
 
-    assert same_timeline(Employment) == [FieldKind.SUBJECT]
-    assert same_timeline(Trade) == [FieldKind.FACT_ID]
-    assert same_timeline(Employment, Trade) == [FieldKind.SUBJECT, FieldKind.FACT_ID]
+    assert same_timeline(Employment) == ["subjects"]
+    assert same_timeline(Trade) == ["fact-id"]
+    assert same_timeline(Employment, Trade) == ["subjects", "fact-id"]
+    assert same_timeline(Trade, live=[Employment]) == ["subjects", "fact-id"]  # another model's facts count
+    assert same_timeline(Person) == []  # no facts: no function, as neither branch would type-check
