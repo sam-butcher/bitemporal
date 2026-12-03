@@ -71,9 +71,9 @@ def test_inherited_fields_and_supertypes():
 
 
 def test_entity_values_are_coerced():
-    p = Person(person_id="P-1", full_name="Alex", emails=["a@x", "a@x", "b@x"])
+    p = Person(person_id="P-1", full_name="Alex", emails=["b@x", "a@x", "b@x"])
     assert p.nickname is None
-    assert p.emails == ("a@x", "b@x")  # set semantics, order kept
+    assert p.emails == ("a@x", "b@x")  # distinct and sorted, as TypeDB stores and returns them
 
 
 def test_fact_values_are_coerced_and_checked():

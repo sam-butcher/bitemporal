@@ -16,6 +16,7 @@ inserting it again.
 from __future__ import annotations
 
 import contextlib
+import functools
 import typing
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -49,14 +50,20 @@ if TYPE_CHECKING:
 EntityT = TypeVar("EntityT", bound="Entity")
 
 
+@functools.total_ordering
 @dataclass(frozen=True)
 class Ref(Generic[EntityT]):
-    """A reference to an entity by its concrete type and key value."""
+    """A reference to an entity by its concrete type and key value. Refs sort by type label, then key."""
     type: type[EntityT]
     key: Any
 
     def __repr__(self) -> str:
         return f"{self.type.__name__}.ref({self.key!r})"
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, Ref):
+            return NotImplemented
+        return (self.type.typeql_label, self.key) < (other.type.typeql_label, other.key)
 
 
 T = TypeVar("T")
@@ -156,14 +163,10 @@ def _coerce_field(field: FieldInfo, value: Any, owner_name: str) -> Any:
 
 
 def _coerce_many(field: FieldInfo, values: Any, field_path: str) -> tuple[Any, ...]:
+    """A sequence's distinct elements, sorted: TypeDB stores them as a set, and reads them back sorted."""
     if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
         raise InvalidFactError(f"{field_path}: expected a list, got {values!r}")
-    distinct: list[Any] = []
-    for item in values:
-        coerced = _coerce_one(field, item, field_path)
-        if coerced not in distinct:  # TypeDB ownership has set semantics
-            distinct.append(coerced)
-    return tuple(distinct)
+    return tuple(sorted({_coerce_one(field, item, field_path) for item in values}))
 
 
 def stored_value(field: FieldInfo, values: Sequence[Any]) -> Any:

@@ -108,7 +108,7 @@ class _VersionValues:
 
     def field_value(self, fact_field: FieldInfo) -> Any:
         if fact_field.is_role:
-            return stored_value(fact_field, sorted(self.players_by_field[fact_field.python_name], key=repr))
+            return stored_value(fact_field, sorted(self.players_by_field[fact_field.python_name]))
         return stored_value(fact_field, sorted(self.attributes_by_label[fact_field.label]))
 
     def start(self, label: str) -> datetime:

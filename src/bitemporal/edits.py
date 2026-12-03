@@ -2,7 +2,7 @@
 
 ``emp.patch(skills=Add("rust"), tags=Remove("temp"), valid_from=...)`` changes each version the patch
 covers relative to that version's own elements, so versions with different sequences keep their
-differences.
+differences. As everywhere, a sequence's elements stay distinct and sorted.
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ class SequenceEdit:
 
 
 class Add(SequenceEdit):
-    """Add these elements to a sequence field, after those it has. An element it already has is skipped."""
+    """Add these elements to a sequence field. An element it already has is skipped."""
 
     def applied_to(self, elements: tuple[Any, ...]) -> tuple[Any, ...]:
-        return elements + tuple(value for value in self.values if value not in elements)
+        return tuple(sorted({*elements, *self.values}))
 
 
 class Remove(SequenceEdit):

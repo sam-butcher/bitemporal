@@ -53,7 +53,7 @@ Mapping rules:
 | `str` / `int` / `float` / `bool` / `Decimal` / `date` / `datetime` | `string` / `integer` / `double` / `boolean` / `decimal` / `date` / `datetime-tz`                                    |
 | `T`                                                                | `@card(1..1)`                                                                                                       |
 | `T \| None`                                                        | `@card(0..1)`                                                                                                       |
-| `Sequence[T]`                                                      | `@card(0..)`                                                                                                        |
+| `Sequence[T]` (distinct elements, kept sorted)                     | `@card(0..)`                                                                                                        |
 | `Key[T]` (entities only)                                           | `@key`                                                                                                              |
 | `Subject[E]`                                                       | `relates <role> as subject @card(1..1)`, and `E plays <fact>:<role>`                                                |
 | `Role[E]`, `Role[E] \| None`, `Sequence[Role[E]]`                  | an ordinary `relates` with the matching card                                                                        |
