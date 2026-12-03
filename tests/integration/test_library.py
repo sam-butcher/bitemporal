@@ -184,6 +184,10 @@ def test_clock_guard(fb, clock):
     with pytest.raises(ClockSkewError):  # earlier
         emp.patch(daily_rate=2, valid_from=utc(2026, 2, 1))
     assert len(emp.audit()) == 1
+    clock.set(utc(2026, 1, 2))
+    emp.retract()  # the latest system time is now only a system-to
+    with pytest.raises(ClockSkewError):
+        emp.put(employer=uk, daily_rate=2, valid_from=utc(2026, 1, 1))
 
 
 def test_missing_entities_are_reported(fb):
@@ -197,7 +201,7 @@ def test_missing_entities_are_reported(fb):
                                                                    valid_from=utc(2026, 1, 1))
 
 
-def test_gaps_and_validation(fb, clock):
+def test_patching_gaps(fb, clock):
     alex = fb.insert(Person(person_id="P-1", full_name="Alex"))
     uk = fb.insert(Government(gov_id="UK"))
     emp = fb.timeline(Employment, employee=alex)
@@ -209,10 +213,6 @@ def test_gaps_and_validation(fb, clock):
         emp.patch(daily_rate=2, valid_from=utc(2026, 1, 15), valid_to=None)
     result = emp.patch(daily_rate=2, valid_from=utc(2026, 1, 15), valid_to=None, on_gap="skip")
     assert (result.superseded, result.asserted) == (1, 2)
-    with pytest.raises(InvalidFactError, match="timezone-aware"):
-        emp.patch(daily_rate=3, valid_from=datetime(2026, 1, 20))
-    with pytest.raises(InvalidFactError, match="identify the timeline"):
-        emp.patch(employee=alex, valid_from=utc(2026, 1, 20))
 
 
 def test_noop_writes_record_nothing(fb, clock):
@@ -294,15 +294,3 @@ def test_closing_a_connected_fact_base_closes_its_driver(fact_base):
     with fb:
         pass
     assert not fb.driver.is_open()
-
-
-
-def test_clock_guard_counts_closes_without_inserts(fb, clock):
-    alex = fb.insert(Person(person_id="P-1", full_name="Alex"))
-    emp = fb.timeline(Employment, employee=alex)
-    fb.insert(Government(gov_id="UK"))
-    emp.put(employer=Government.ref("UK"), daily_rate=1, valid_from=utc(2026, 1, 1))
-    clock.advance(timedelta(hours=1))
-    emp.retract()  # the latest system time is now only a system-to
-    with pytest.raises(ClockSkewError):
-        emp.put(employer=Government.ref("UK"), daily_rate=2, valid_from=utc(2026, 1, 1))

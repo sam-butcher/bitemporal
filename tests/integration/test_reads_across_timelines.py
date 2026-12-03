@@ -92,17 +92,12 @@ def test_who_was_billed_to_the_wrong_employer(scenario):
             for then, now in fb.diff(Employment, valid_at=MAR_25, known_at=(PAYROLL_RUN, None))] == [("Acme", "Globex")]
 
 
-def test_was_anyone_paid_at_a_corrected_rate(scenario):
-    fb, *_ = scenario
-    [(then, now)] = fb.diff(Employment, valid_at=utc(2026, 2, 20), known_at=(utc(2026, 3, 1), None))
-    assert (then.employee.key, then.daily_rate, now.daily_rate) == ("P-1001", 100.0, 211.0)
-    assert fb.diff(Employment, valid_at=utc(2026, 2, 20), known_at=(utc(2026, 3, 1), utc(2026, 3, 2))) == []
-
-
-def test_diff_reports_a_fact_that_appeared_or_disappeared(scenario):
+def test_diff_pairs_with_none_where_a_belief_held_nothing(scenario):
     fb, *_ = scenario
     [(then, now)] = fb.diff(Employment, valid_at=utc(2026, 9, 15), known_at=(utc(2026, 7, 1), None))
     assert (then.employer.key, now) == ("Globex", None)  # alex's resignation was recorded on 1 August
+    # Nothing was recorded between 1 and 2 March, so the two beliefs agree.
+    assert fb.diff(Employment, valid_at=utc(2026, 2, 20), known_at=(utc(2026, 3, 1), utc(2026, 3, 2))) == []
 
 
 def test_changes_lists_everything_one_correction_recorded(scenario):

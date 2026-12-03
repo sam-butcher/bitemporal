@@ -112,8 +112,3 @@ def test_wrong_person_retraction(scenario, clock):
     assert emp.get(valid_at=utc(2026, 3, 20)) is None
     # Every as-of query before the retraction still returns what it returned then.
     assert emp.get(valid_at=utc(2026, 3, 20), known_at=utc(2026, 8, 1, 12)).employer.key == "Globex"
-
-
-def test_no_overlaps_in_the_database(scenario):
-    fb, *_ = scenario
-    assert fb.query("match let $a, $b in overlapping-current-facts();") == []

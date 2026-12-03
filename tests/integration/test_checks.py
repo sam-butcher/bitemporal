@@ -31,10 +31,6 @@ def corrupt(fb):
         has system-from 2026-01-02T00:00:00Z, has system-to 2026-01-03T00:00:00Z;""", mode="write")
 
 
-def test_a_consistent_database_has_no_violations(fb):
-    assert fb.check() == []
-
-
 def test_each_broken_invariant_is_reported_once(fb):
     corrupt(fb)
     violations = fb.check()

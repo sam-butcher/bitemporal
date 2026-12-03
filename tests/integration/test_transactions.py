@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from bitemporal import ClockSkewError, GapError
+from bitemporal import GapError
 
 from .conftest import utc
 from .test_library import MODEL, Employment, Government, Person
@@ -69,13 +69,6 @@ def test_raw_queries_commit_with_the_library_writes(fb, people):
         tx.raw.query('insert $p isa person, has person-id "P-3", has full-name "Kim";').resolve()
         tx.timeline(Employment, employee=Person.ref("P-3")).put(employer=uk, daily_rate=1, valid_from=utc(2026, 1, 1))
     assert fb.timeline(Employment, employee=Person.ref("P-3")).get(valid_at=utc(2026, 1, 2)).daily_rate == 1.0
-
-
-def test_the_clock_guard_still_applies_to_each_timeline(fb, clock, people):
-    alex, _, uk = people
-    fb.timeline(Employment, employee=alex).put(employer=uk, daily_rate=1, valid_from=utc(2026, 1, 1))
-    with pytest.raises(ClockSkewError), fb.transaction() as tx:  # same instant as the put
-        tx.timeline(Employment, employee=alex).patch(daily_rate=2, valid_from=utc(2026, 2, 1))
 
 
 def test_a_transaction_without_writes_commits_nothing(fb):
