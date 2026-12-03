@@ -12,6 +12,7 @@ from ._errors import (
                      ClockSkewError,
                      ConcurrentWriteError,
                      DestructiveChangeError,
+                     EntityExistsError,
                      EntityNotFoundError,
                      GapError,
                      InvalidFactError,
@@ -37,7 +38,7 @@ __all__ = [
     "Add", "Remove",
     "Version", "WriteResult", "Revision", "Interval", "F", "tql", "Violation", "Invariant", "SchemaChange",
     "Clock", "SystemClock", "FixedClock",
-    "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "GapError",
+    "BitemporalError", "ModelError", "InvalidFactError", "EntityNotFoundError", "EntityExistsError", "GapError",
     "OverlapError", "ClockSkewError", "ConcurrentWriteError", "SchemaMismatchError", "DestructiveChangeError",
 ]
 

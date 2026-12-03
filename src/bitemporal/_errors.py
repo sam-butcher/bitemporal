@@ -17,6 +17,10 @@ class EntityNotFoundError(BitemporalError, LookupError):
     """A referenced entity does not exist in the database."""
 
 
+class EntityExistsError(BitemporalError):
+    """An entity with the same key already exists, so it can't be inserted; update it instead."""
+
+
 class GapError(BitemporalError, ValueError):
     """A patch covers valid time in which the timeline holds no version."""
 

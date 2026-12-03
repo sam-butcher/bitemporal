@@ -15,14 +15,14 @@ from typedb.driver import (
     TypeDB,
 )
 
-from . import _driver, _queries, _searching
+from . import _driver, _searching
 from ._checks import Violation, check_database
 from ._clock import Clock, SystemClock
 from ._context import Context
+from ._entities import read_entity
 from ._filters import Condition
 from ._model import Model
-from ._reading import read_entity
-from ._records import Entity, Fact, FactT, Ref, to_ref
+from ._records import Entity, Fact, FactT, Ref
 from ._results import BeliefChange, Revision, Version
 from ._schema import FUNCTION_NAMES, full_schema, wanted_schema
 from ._schema.definitions import SchemaDefinitions, parse_schema
@@ -134,12 +134,14 @@ class FactBase:
     # ------------------------------------------------------------------ entities
 
     def insert(self, entity: Entity) -> Ref[Any]:
-        """Insert a (non-temporal) entity. Returns a reference to it."""
-        self.model.check_entity(type(entity))
-        with self._ctx.transaction(TransactionType.WRITE) as tx:
-            tx.query(_queries.insert_entity_query(entity)).resolve()
-            _driver.commit(tx)
-        return to_ref(entity)
+        """Insert a (non-temporal) entity. Returns a reference to it. See :meth:`Transaction.insert`."""
+        with self.transaction() as tx:
+            return tx.insert(entity)
+
+    def update(self, entity: Entity) -> Ref[Any]:
+        """Overwrite an entity's attributes with ``entity``'s, found by its key. See :meth:`Transaction.update`."""
+        with self.transaction() as tx:
+            return tx.update(entity)
 
     def load(self, ref: Ref[Any]) -> Entity:
         """Fetch an entity's attributes."""

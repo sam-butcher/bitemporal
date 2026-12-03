@@ -97,7 +97,7 @@ Model-definition validation, done when the class is created:
 
 **The model.** A fact base manages one `Model`: the set of entity and fact types its schema is generated from. `Model([Employment, Charity])` includes the players of each fact's roles and the supertypes of each entity automatically. Subtypes are not discovered, so a subtype must be listed or referenced by a fact. Building the model checks that no two types share a TypeQL label, that no type uses a reserved label, and that each attribute label has one value type across the whole model, because TypeQL attribute types are global. Anywhere a model is accepted, a plain list of classes is too.
 
-**Instances are immutable.** Entity and fact instances can't be changed after creation: a fact changes by writing a new version, and an entity by inserting it again.
+**Instances are immutable.** Entity and fact instances can't be changed after creation: a fact changes by writing a new version, and an entity by passing a new instance with the same key to `fb.update()`, which overwrites the stored one. `fb.insert()` of an entity whose key exists raises `EntityExistsError`, and `fb.update()` of one that doesn't raises `EntityNotFoundError`. An update changes only the attributes the class declares.
 
 **Adopting an existing schema.** `Fact.from_schema(fact_base, "employment")` introspects a type that already exists, checks that it meets the constraints above (it subtypes `bitemporal-fact`, is identified by subjects or a `FactId`, and has the timestamps), and builds the Python class at runtime, along with classes for any entity types its roles need that the model lacks. Annotations such as `@card` and `@key` can't be queried, so it reads the database's exported schema. Only the shapes the library itself defines are accepted; anything else raises `SchemaMismatchError`. Built classes join the fact base's model, so each is built once. The string API (§5.4) uses this.
 
@@ -232,6 +232,8 @@ with fb.transaction() as tx:              # one system time, one commit
     tx.timeline(Employment, employee=sam).end(sep1)
 ```
 
+`tx.insert(entity)` and `tx.update(entity)` write entities in the same commit, so a new entity and the facts about it succeed or fail together. They run at once, so later writes in the transaction can refer to them.
+
 Writes inside one transaction are planned against an in-memory overlay. 
 Several ops on the same timeline compose, and only the net result is written. 
 This avoids versions that open and close at the same instant `T`.
@@ -265,6 +267,7 @@ A timeline is one fact's identity. Most calls go through its handle, a `Timeline
 
 ```python
 alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))   # entities are plain, not temporal
+fb.update(Person(person_id="P-1001", full_name="Alex Smyth"))         # overwritten in place, with no history
 acme, globex = Company.ref("Acme"), Company.ref("Globex")             # refs by key, no round trip
 
 emp = fb.timeline(Employment, employee=alex)
@@ -382,7 +385,8 @@ bitemporal/
   _edits.py        UNSET, Add, Remove: patch values that clear a field or edit a sequence field
   _splice.py       Replace, Patch, Retract; plan_splice: pure planner; TimelineOverlay: a transaction's changes composed in memory
   _queries.py      every TypeQL query the library sends; literal formatting
-  _reading.py      reading entities, and versions of any fact type through filter stages, and decoding them
+  _entities.py     inserting, updating and reading entities
+  _reading.py      reading versions of any fact type through filter stages, and decoding them
   _filters.py      F and where= conditions: comparisons on a fact's attributes
   _searching.py    reads across timelines: find, facts_about, diff, changes
   _timeline.py     Timeline, TimelineHandle: one timeline's reads, and writes each committed on their own
@@ -398,7 +402,7 @@ bitemporal/
   _driver.py       transactions, commit errors by TypeDB error code, decoding driver values
 ```
 
-Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError`, `SchemaMismatchError` (a schema the library can't read or change), and `DestructiveChangeError` (from `migrate()`). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
+Errors all derive from `BitemporalError`: `ModelError` (an invalid model class), `InvalidFactError` (an invalid value, time or interval), `EntityNotFoundError`, `EntityExistsError`, `GapError`, `OverlapError`, `ClockSkewError`, `ConcurrentWriteError`, `SchemaMismatchError` (a schema the library can't read or change), and `DestructiveChangeError` (from `migrate()`). `ModelError` is also a `TypeError`, `EntityNotFoundError` a `LookupError`, and `InvalidFactError` and `GapError` are also `ValueError`s.
 
 Dependencies: `typedb-driver` 3.x and Python 3.11+. `Timeline.to_pandas()` needs the optional `pandas` extra. Development uses `pytest`, `hypothesis`, `ruff` and `mypy`.
 

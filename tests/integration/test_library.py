@@ -11,6 +11,7 @@ from bitemporal import (
     Add,
     ClockSkewError,
     Entity,
+    EntityExistsError,
     EntityNotFoundError,
     Fact,
     FactBase,
@@ -106,6 +107,16 @@ def test_entities_round_trip(fb):
     assert fb.load(charity) == Charity(name="Oxfam", charity_number="202918")
     with pytest.raises(EntityNotFoundError):
         fb.load(Person.ref("nobody"))
+
+
+def test_an_entity_is_inserted_once_and_then_updated_in_place(fb):
+    alex = fb.insert(Person(person_id="P-1", full_name="Alex", nickname="Al"))
+    with pytest.raises(EntityExistsError, match=r"Person.ref\('P-1'\) already exists"):
+        fb.insert(Person(person_id="P-1", full_name="Alex"))
+    assert fb.update(Person(person_id="P-1", full_name="Alexandra")) == alex
+    assert fb.load(alex) == Person(person_id="P-1", full_name="Alexandra", nickname=None)
+    with pytest.raises(EntityNotFoundError, match="insert it instead"):
+        fb.update(Person(person_id="P-2", full_name="Sam"))
 
 
 def test_role_played_by_supertype_and_union(fb, clock):

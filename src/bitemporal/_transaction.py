@@ -15,11 +15,12 @@ from . import _driver
 from ._coercion import coerce_content, referenced_entities
 from ._context import Context
 from ._edits import UNSET
+from ._entities import insert_entity, update_entity
 from ._errors import InvalidFactError
 from ._fields import Cardinality, FieldInfo
 from ._interval import UNTIL_NEXT_CHANGE, UntilNextChange, ValidTo
 from ._model import Model
-from ._records import Content, Fact, FactT, TimelineKey
+from ._records import Content, Entity, Fact, FactT, Ref, TimelineKey
 from ._results import WriteResult
 from ._splice import Change, OnGap, Patch, Replace, Retract, values_written
 from ._values import optional_utc_instant, utc_instant
@@ -45,7 +46,7 @@ class Transaction:
         self._driver_tx: DriverTransaction | None = None
         self._system_time: datetime | None = None
         self._changes: dict[TimelineKey[Any], TimelineChanges] = {}
-        self._raw_used = False
+        self._must_commit = False
 
     def __enter__(self) -> Transaction:
         self._driver_tx = self._exit_stack.enter_context(self._ctx.transaction(TransactionType.WRITE))
@@ -68,8 +69,25 @@ class Transaction:
     @property
     def raw(self) -> DriverTransaction:
         """The driver transaction, for raw TypeQL that should commit together with the library's writes."""
-        self._raw_used = True
+        self._must_commit = True
         return self._require_open()
+
+    def insert(self, entity: Entity) -> Ref[Any]:
+        """Insert a (non-temporal) entity, so the transaction's writes can refer to it. Returns a reference to
+        it. Raises :class:`EntityExistsError` if an entity with its key exists."""
+        self._ctx.model.check_entity(type(entity))
+        ref = insert_entity(self._require_open(), entity)
+        self._must_commit = True
+        return ref
+
+    def update(self, entity: Entity) -> Ref[Any]:
+        """Overwrite the entity with ``entity``'s key with ``entity``'s values: entities aren't temporal, so
+        the old values are gone. Attributes its type doesn't declare are kept. Returns a reference to it.
+        Raises :class:`EntityNotFoundError` if there's no such entity."""
+        self._ctx.model.check_entity(type(entity))
+        ref = update_entity(self._require_open(), entity)
+        self._must_commit = True
+        return ref
 
     @overload
     def timeline(self, fact_type: type[FactT], **identity: Any) -> TimelineWriter[FactT]: ...
@@ -90,7 +108,7 @@ class Transaction:
     def _commit(self) -> None:
         tx = self._require_open()
         wrote = [changes.flush() for changes in self._changes.values()]
-        if any(wrote) or self._raw_used:
+        if any(wrote) or self._must_commit:
             _driver.commit(tx)
 
     def _require_open(self) -> DriverTransaction:

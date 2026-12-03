@@ -7,7 +7,7 @@ holds the static base schema and functions.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -53,10 +53,27 @@ def entity_pattern(variable: str, ref: Ref[Any]) -> str:
 
 
 def insert_entity_query(entity: Entity) -> str:
-    ownerships = [f"has {field.label} {literal(value, field.value_type)}"
-                  for field in type(entity).fields().values()
-                  for value in _values_of(getattr(entity, field.python_name), field.cardinality)]
+    ownerships = _ownerships(entity, type(entity).fields().values())
     return f"insert $e isa {type(entity).typeql_label}" + "".join(f", {ownership}" for ownership in ownerships) + ";"
+
+
+def delete_entity_attributes_query(ref: Ref[Any], labels: Sequence[str]) -> str:
+    """Delete the entity's attributes of these types, and no others."""
+    return (f"match\n  {entity_pattern('$e', ref)}\n  $e has $old; {_any_of_types('$old', labels)}\n"
+            f"delete has $old of $e;")
+
+
+def insert_entity_attributes_query(ref: Ref[Any], entity: Entity, fields: Iterable[FieldInfo]) -> str | None:
+    """Give the existing entity ``ref`` the values ``entity`` has for ``fields``, or None if there are none."""
+    ownerships = _ownerships(entity, fields)
+    if not ownerships:
+        return None
+    return f"match\n  {entity_pattern('$e', ref)}\ninsert $e " + ", ".join(ownerships) + ";"
+
+
+def _ownerships(entity: Entity, fields: Iterable[FieldInfo]) -> list[str]:
+    return [f"has {field.label} {literal(value, field.value_type)}"
+            for field in fields for value in _values_of(getattr(entity, field.python_name), field.cardinality)]
 
 
 def entity_exists_query(ref: Ref[Any]) -> str:
