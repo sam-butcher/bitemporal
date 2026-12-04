@@ -141,7 +141,9 @@ queries can call ([escape hatches](escape-hatches.md)).
 Fact types can be named by their TypeQL label instead of a class: `fb.timeline("employment", employee=...)`.
 A label the model doesn't have is read from the database's schema, and a class is built for it, along with
 classes for any entity types its roles need. Built classes join the fact base's model. To get the class
-itself, use `Fact.from_schema(fb, "employment")`.
+itself, use `Fact.from_schema(fb, "employment")`; a built entity class is `fb.model.entity_type("person")`,
+so `fb.model.entity_type("person").ref("P-1001")` refers to a person. A built class names each field after
+its label, so the attribute `day-rate` is the field `day_rate`.
 
 Only shapes the library could have generated itself are accepted; anything else raises
 `SchemaMismatchError`.

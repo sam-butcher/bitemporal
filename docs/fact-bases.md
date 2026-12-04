@@ -1,11 +1,13 @@
 # Fact bases
 
-A `FactBase` is a TypeDB database holding the facts of one [model](modelling.md).
+A `FactBase` is a TypeDB database holding the facts of one [model](modelling.md). The examples on this
+page, and on the pages after it, use the model declared in [Defining a model](modelling.md), in which
+`Company` is a subtype that no fact names, so it's listed.
 
 ## Connecting
 
 ```python
-fb = FactBase.connect("localhost:1729", database="payroll", model=[Employment],
+fb = FactBase.connect("localhost:1729", database="payroll", model=[Employment, Company],
                       username="admin", password="...", tls=False, clock=None)
 ...
 fb.close()
@@ -20,7 +22,7 @@ base then never closes it:
 
 ```python
 driver = open_driver("localhost:1729", username="admin", password="...", tls=False)
-fb = FactBase(driver, "payroll", [Employment])
+fb = FactBase(driver, "payroll", [Employment, Company])
 ...
 driver.close()
 ```

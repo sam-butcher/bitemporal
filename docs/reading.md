@@ -101,7 +101,7 @@ Three kinds of filter can be combined:
   entity or a `Ref`; `daily_rate=100.0` for an attribute; and one element, such as `skills="rust"`, for a
   sequence field, which matches when the sequence contains it.
 - **`where=`** compares attributes, using `F`: `where=F.daily_rate > 200`. Combine comparisons with `&`,
-  each in its own parentheses: `where=(F.daily_rate > 200) & (F.note == "x")`. The operators are `==`, `!=`,
+  each in its own parentheses: `where=(F.daily_rate > 200) & (F.daily_rate < 300)`. The operators are `==`, `!=`,
   `<`, `<=`, `>` and `>=`. On a sequence field, a comparison holds if any element does. Roles can't be
   compared; filter on them with `**filters`.
 - **`match=`** is a raw TypeQL pattern, in which `$f` is the fact:
