@@ -6,7 +6,7 @@ Every fact has two timelines: **valid time**, when it was true in the world, and
 the database believed it. This library keeps both. Corrections never overwrite or delete anything,
 so you can always ask what was believed at any point in the past.
 
-Status: early development (v0.1). See [`design.md`](design.md) for the full design.
+Status: early development. See [`docs/`](docs/README.md) for the full API.
 
 ## Example
 
@@ -49,12 +49,12 @@ emp.audit()                                                  # every version eve
 
 Writes:
 
-| Call | Meaning |
-| --- | --- |
-| `put(valid_from=…, valid_to=…, **content)` | The content over `[valid_from, valid_to)` becomes exactly this |
+| Call                                         | Meaning                                                                             |
+|----------------------------------------------|-------------------------------------------------------------------------------------|
+| `put(valid_from=…, valid_to=…, **content)`   | The content over `[valid_from, valid_to)` becomes exactly this                      |
 | `patch(valid_from=…, valid_to=…, **changes)` | Change some fields of every version in the interval; other fields keep their values |
-| `end(at)` | The fact stops holding at `at` |
-| `retract(valid_from=…, valid_to=…)` | The fact never held in that interval; no arguments retracts it entirely |
+| `end(at)`                                    | The fact stops holding at `at`                                                      |
+| `retract(valid_from=…, valid_to=…)`          | The fact never held in that interval; no arguments retracts it entirely             |
 
 `valid_to` defaults to `UNTIL_NEXT_CHANGE`: the end of the version covering `valid_from`. Pass
 `valid_to=None` to mean "from `valid_from` onwards, overriding everything later".
