@@ -40,7 +40,7 @@ A `Version` is one version of a fact:
 - `valid`: the `Interval` of valid time over which it holds.
 - `system`: the `Interval` of system time over which it was believed. `is_current` is `True` while it
   still is, meaning `system.end` is `None`.
-- `iid`: its TypeDB IID, for [raw queries](escape-hatches.md).
+- `iid`: its TypeDB IID, for [raw queries](typeql.md).
 
 Role players come back as `Ref`s. `fb.load(ref)` reads the entity.
 

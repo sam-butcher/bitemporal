@@ -1,4 +1,4 @@
-# Escape hatches
+# Accessing TypeQL
 
 The library covers bitemporal reads and writes, but TypeQL is always available, at four levels.
 

@@ -7,7 +7,7 @@ consistent, so you can model and query bitemporal data without writing TypeQL.
 - [Fact bases](fact-bases.md): connecting, migrating the schema, entities, and checking a database.
 - [Writing facts](writing.md): `put`, `patch`, `end` and `retract`, and transactions.
 - [Reading facts](reading.md): one timeline's history, and queries across timelines.
-- [Escape hatches](escape-hatches.md): TypeQL fragments, raw queries, and the driver.
+- [Accessing TypeQL](typeql.md): TypeQL fragments, raw queries, and the driver.
 - [Errors](errors.md): what the library raises, and when.
 
 ## Concepts

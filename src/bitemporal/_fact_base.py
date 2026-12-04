@@ -248,7 +248,7 @@ class FactBase:
         have broken. Empty when the database is consistent. Also available as ``bitemporal check``."""
         return check_database(self.driver, self.database)
 
-    # ------------------------------------------------------------------ escape hatch
+    # ------------------------------------------------------------------ raw TypeQL
 
     def query(self, typeql: str, *, mode: QueryMode = "read") -> list[Any] | None:
         """Run raw TypeQL. Returns fetch documents, concept rows, or None for queries with no answer.

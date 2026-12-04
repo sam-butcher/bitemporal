@@ -134,7 +134,7 @@ define
 ```
 
 It also defines the functions `holds-at`, `holds-as-of` and `overlapping-current-facts`, which your own
-queries can call ([escape hatches](escape-hatches.md)).
+queries can call ([accessing TypeQL](typeql.md)).
 
 ## Types from an existing schema
 

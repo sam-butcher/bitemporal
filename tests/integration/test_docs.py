@@ -306,10 +306,10 @@ class Cover(Fact):
         fb.close()
 
 
-# ------------------------------------------------------------------------------------------------ escape-hatches.md
+# ------------------------------------------------------------------------------------------------ typeql.md
 
-def test_escape_hatches(database):
-    match_example, fragments, raw = blocks("escape-hatches.md")
+def test_accessing_typeql(database):
+    match_example, fragments, raw = blocks("typeql.md")
     namespace = modelling_namespace()
     Person, Company, Employment = namespace["Person"], namespace["Company"], namespace["Employment"]
     fb = connect(database, [Employment, Company])
@@ -320,7 +320,7 @@ def test_escape_hatches(database):
                                                    valid_from=utc(2026, 1, 1))
         namespace["fb"] = fb
         run(after(match_example, "fb.find(", "assert len(fb.find(Employment, match='$f links (employer: $c); "
-                  "$c has name \"Acme\";', valid_at=mar25)) == 1"), namespace, "escape-hatches.md")
+                  "$c has name \"Acme\";', valid_at=mar25)) == 1"), namespace, "typeql.md")
 
         run("from decimal import Decimal", namespace, "setup")
         code = fragments
@@ -331,14 +331,14 @@ def test_escape_hatches(database):
         code = asserting(code, 'Employment.tql.holds_as_of("$e", mar25, mar25_noon)', repr(
             "$e isa employment; true == holds-as-of($e, 2026-03-25T00:00:00Z, 2026-03-25T12:00:00Z);"))
         code = asserting(code, 'tql.literal(Decimal("12.50"))', repr("12.50dec"))
-        run(code, namespace, "escape-hatches.md")
+        run(code, namespace, "typeql.md")
 
         insert = 'insert $p isa person, has person-id "P-9", has full-name "Raw";'
         code = raw.replace('fb.query("insert ...", mode="write")', f"fb.query({insert!r}, mode='write')")
         code = after(code, "fb.query('match", "assert len(fb.query('match $e isa person, has full-name $n; "
                      "fetch { \"name\": $n };')) == 1")
         code = after(code, "fb.query('insert", 'assert fb.load(Person.ref("P-9")).full_name == "Raw"')
-        run(code, namespace, "escape-hatches.md")
+        run(code, namespace, "typeql.md")
         assert fb.check() == []
     finally:
         fb.close()
