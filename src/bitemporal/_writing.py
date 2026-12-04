@@ -1,5 +1,5 @@
 """Writing one timeline inside a transaction: the clock guard, planning changes in memory, and writing
-the net result with its overlap check (design §4.2)."""
+the net result with its overlap check."""
 
 from __future__ import annotations
 

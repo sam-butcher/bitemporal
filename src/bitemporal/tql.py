@@ -1,4 +1,4 @@
-"""TypeQL fragments for writing your own queries (design §5.6, escape hatch 2).
+"""TypeQL fragments for writing your own queries.
 
 ``Employment.tql.holds_as_of("$e", valid_at, known_at)`` gives a pattern to drop into a query, and
 :func:`literal` formats a Python value as a TypeQL literal. Fragments are checked like any other input:

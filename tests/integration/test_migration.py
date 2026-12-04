@@ -1,4 +1,4 @@
-"""migrate(): changing a live schema as the model changes (design §3)."""
+"""migrate(): changing a live schema as the model changes."""
 
 import pytest
 from typedb.driver import TypeDBDriverException

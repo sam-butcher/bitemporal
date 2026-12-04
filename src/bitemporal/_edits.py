@@ -1,4 +1,4 @@
-"""Patch values that do more than set a field (design §4.1): ``UNSET`` clears it, and ``Add`` and ``Remove``
+"""Patch values that do more than set a field: ``UNSET`` clears it, and ``Add`` and ``Remove``
 edit a sequence field rather than replace it.
 
 ``emp.patch(skills=Add("rust"), tags=Remove("temp"), valid_from=...)`` changes each version the patch

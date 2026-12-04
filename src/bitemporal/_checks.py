@@ -1,4 +1,4 @@
-"""Checking a database's bitemporal invariants, for data that raw TypeQL writes may have broken (design §6).
+"""Checking a database's bitemporal invariants, for data that raw TypeQL writes may have broken.
 
 The checks need no model: they run on every subtype of ``bitemporal-fact``.
 """
@@ -35,7 +35,7 @@ class Violation:
 
 def check_database(driver: Driver, database: str) -> list[Violation]:
     """Every violation in ``database``, in one read transaction. A database with no fact types has nothing to
-    check, and TypeDB rejects the checks' queries; nor does it have the overlap function (design §3)."""
+    check, and TypeDB rejects the checks' queries; nor does it have the overlap function."""
     schema = parse_schema(_driver.schema(driver, database))
     if not any(("sub", BASE_FACT_LABEL) in definition.clauses for definition in schema.types.values()):
         return []

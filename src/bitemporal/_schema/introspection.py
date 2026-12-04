@@ -1,4 +1,4 @@
-"""Building fact and entity classes from a database's schema, for the string API (design §3, §5.4).
+"""Building fact and entity classes from a database's schema, for the string API.
 
 TypeDB can't query annotations such as ``@card`` and ``@key``, so the classes are built from the
 canonical ``define`` text that ``schema()`` exports. Only the shapes this library's own schema

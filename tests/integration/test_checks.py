@@ -1,4 +1,4 @@
-"""fb.check() and ``bitemporal check``: finding data that raw writes left inconsistent (design §6)."""
+"""fb.check() and ``bitemporal check``: finding data that raw writes left inconsistent."""
 
 import pytest
 

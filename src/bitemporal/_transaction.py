@@ -1,4 +1,4 @@
-"""Transactions: several writes that share one system time and one commit (design §4.5)."""
+"""Transactions: several writes that share one system time and one commit."""
 
 from __future__ import annotations
 

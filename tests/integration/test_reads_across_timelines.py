@@ -1,4 +1,4 @@
-"""Reads across timelines (design §5.5), on blog post 2's scenario plus a second, uncorrected employee.
+"""Reads across timelines, on blog post 2's scenario plus a second, uncorrected employee.
 
 The blog post answers its headline questions with raw TypeQL; here the same answers come from
 ``find``, ``snapshot``, ``diff``, ``changes``, ``revisions`` and ``facts_about``.

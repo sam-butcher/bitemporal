@@ -1,9 +1,9 @@
-"""The write planner: one pure function behind every write (design §4.1).
+"""The write planner: one pure function behind every write.
 
     Over the valid interval W = [a, b), as of system time T, change what the timeline says.
 
 The plan doesn't carry T: every close and insert in a transaction shares one T, which the caller
-applies when writing the plan (design §4.3).
+applies when writing the plan.
 
 The planner never touches the database. It takes the timeline's current versions and returns which
 to close in system time and which new versions to insert, all at the same system time. A version
@@ -132,7 +132,7 @@ def plan_splice(current: Sequence[CurrentVersion], change: Change, window: Inter
     """Plan ``change`` over the valid-time window ``W``.
 
     The plan carries no system time: the caller stamps every close and insert with the transaction's
-    single ``T`` (design §4.3).
+    single ``T``.
     """
     start, end = window.start, window.end
     overlapping = sorted((version for version in current if version.valid.overlaps(window)),

@@ -1,4 +1,4 @@
-"""Fact types named by TypeQL label, and classes built from the database's schema (design §3, §5.4)."""
+"""Fact types named by TypeQL label, and classes built from the database's schema."""
 
 import pytest
 

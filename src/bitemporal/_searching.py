@@ -1,4 +1,4 @@
-"""Reads across timelines (design §5.5): finding facts, everything about an entity, how belief about a
+"""Reads across timelines: finding facts, everything about an entity, how belief about a
 fact type changed between two system times, and everything one system time recorded."""
 
 from __future__ import annotations

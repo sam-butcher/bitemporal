@@ -1,4 +1,4 @@
-"""Several writes in one transaction: one system time, one commit, composed in memory (design §4.5)."""
+"""Several writes in one transaction: one system time, one commit, composed in memory."""
 
 from datetime import timedelta
 
