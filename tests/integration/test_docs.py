@@ -105,6 +105,17 @@ def test_the_overview(database):
     run(code, {}, "README.md")
 
 
+def test_the_repository_readme(database):
+    [example] = blocks("../README.md")
+    code = after(connected(example, database), "fb.update(",
+                 'assert fb.load(alex).full_name == "Alex Smyth"')
+    code = after(code, "emp.get(valid_at=utc(2026, 2, 25))  ",
+                 "assert emp.get(valid_at=utc(2026, 2, 25)).daily_rate == 211")
+    code = after(code, "emp.get(valid_at=utc(2026, 2, 25), known_at",
+                 "assert emp.get(valid_at=utc(2026, 2, 25), known_at=first.at).daily_rate == 100")
+    run(code, {}, "../README.md")
+
+
 # ------------------------------------------------------------------------------------------------ modelling.md
 
 def test_modelling(database):
