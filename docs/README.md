@@ -1,7 +1,7 @@
 # bitemporal documentation
 
 `bitemporal` stores facts in TypeDB with two kinds of time, and enforces the rules that keep them
-consistent, so you can model and query bitemporal data without writing TypeQL.
+consistent. You model and query bitemporal data in Python, without writing TypeQL.
 
 - [Defining a model](modelling.md): entities, facts, and the TypeQL schema generated from them.
 - [Fact bases](fact-bases.md): connecting, migrating the schema, entities, and checking a database.
@@ -13,25 +13,24 @@ consistent, so you can model and query bitemporal data without writing TypeQL.
 ## Concepts
 
 **Valid time** is when something was true in the world. **System time** is when the database believed it.
-A correction changes what's believed about the past without losing what was believed before: both are kept,
-and every read can ask what was true at a valid time, as believed at a system time.
+A correction changes what the database believes about the past but keeps the old belief, so a read can ask
+what was true at one valid time, as believed at one system time.
 
-A **fact** is something that holds over valid time, such as an employment or a salary. Its **identity**
-says which fact it is (Alex's employment), and its **content** says what it holds (the employer and the
-daily rate). All the versions of one fact share an identity, and make up its **timeline**.
+A **fact** holds over an interval of valid time: an employment, say, or a salary. Its **identity** says
+which fact it is (Alex's employment); its **content** says what it holds (the employer and the daily rate).
+The versions of one fact share its identity and form its **timeline**.
 
-A **version** is the fact's content over one interval of valid time, believed over one interval of system
-time. Versions are never deleted or edited: a write closes versions in system time and inserts new ones.
-At any system time, the versions of a timeline that are believed don't overlap in valid time.
+A **version** is a fact's content over one interval of valid time, as believed over one interval of system
+time. Versions are never edited or deleted. A write closes the versions it changes, in system time, and
+inserts new ones. At any system time, the believed versions of a timeline don't overlap in valid time.
 
-An **entity** is something facts are about, such as a person or a company. Entities aren't temporal: their
-attributes are overwritten in place. A value that needs history belongs in a fact.
+An **entity** is something facts are about, such as a person or a company. Entities have no history:
+updating one overwrites its attributes. Anything that needs history belongs in a fact.
 
-Every interval is half-open, `[start, end)`, and an end of `None` means open-ended. Every time passed to the
-library must be a timezone-aware `datetime`; naive datetimes and bare `date`s are rejected. Times come back
-in UTC.
+Intervals are half-open, `[start, end)`, and an end of `None` means open-ended. Times passed to the library
+must be timezone-aware `datetime`s; naive datetimes and plain `date`s are rejected. Times come back in UTC.
 
-The library sets system time itself, from a [clock](fact-bases.md#clocks): you never pass it.
+You never pass system time: the library reads it from a [clock](fact-bases.md#clocks).
 
 ## A first example
 
@@ -69,5 +68,5 @@ with FactBase.connect("localhost:1729", database="payroll", model=[Employment],
     emp.audit()                                                    # every version ever recorded
 ```
 
-The public API is everything `bitemporal` exports, plus the `bitemporal.tql` module. Other modules are
-internal and can change without notice.
+The public API is everything `bitemporal` exports, plus `bitemporal.tql`. The other modules are internal and
+may change without notice.

@@ -1,8 +1,8 @@
 # Fact bases
 
-A `FactBase` is a TypeDB database holding the facts of one [model](modelling.md). The examples on this
-page, and on the pages after it, use the model declared in [Defining a model](modelling.md), in which
-`Company` is a subtype that no fact names, so it's listed.
+A `FactBase` is a TypeDB database that holds the facts of one [model](modelling.md). The examples from here
+on use the model from [Defining a model](modelling.md). Its `Company` type is a subtype that no fact names,
+so the model lists it.
 
 ## Connecting
 
@@ -13,12 +13,12 @@ fb = FactBase.connect("localhost:1729", database="payroll", model=[Employment, C
 fb.close()
 ```
 
-`FactBase.connect` opens a TypeDB driver of its own, which `fb.close()` closes; `with FactBase.connect(...)
-as fb:` closes it on leaving the block. There are no default credentials. `tls=True` encrypts the connection
-and checks the server's certificate against the system's trusted certificates.
+`FactBase.connect` opens its own TypeDB driver, which `fb.close()` closes. Used as a context manager,
+`with FactBase.connect(...) as fb:`, it closes on exit. There are no default credentials. `tls=True`
+encrypts the connection, and verifies the server's certificate against the system's trusted certificates.
 
-To share one connection between several fact bases, or with other code, open the driver yourself. The fact
-base then never closes it:
+To share one connection between fact bases, or with other code, open the driver yourself. A fact base never
+closes a driver it was given:
 
 ```python
 driver = open_driver("localhost:1729", username="admin", password="...", tls=False)
@@ -27,19 +27,18 @@ fb = FactBase(driver, "payroll", [Employment, Company])
 driver.close()
 ```
 
-`fb.driver`, `fb.database`, `fb.model` and `fb.clock` give what the fact base was made with. `fb.model`
-grows when a fact type is named by a label the model lacks ([types from an existing
+`fb.driver`, `fb.database`, `fb.model` and `fb.clock` return what the fact base was created with. `fb.model`
+grows when you name a fact type by a label it doesn't contain (see [types from an existing
 schema](modelling.md#types-from-an-existing-schema)).
 
 ## Clocks
 
-The library takes system time from a clock, never from the caller. The default, `SystemClock()`, is UTC
-wall-clock time. `FixedClock(at)` only moves when told to, with `clock.set(at)` or
-`clock.advance(timedelta)`, for tests and backfills. Any object with a `now()` method that returns a
-timezone-aware `datetime` will do.
+System time comes from a clock, never from the caller. The default clock, `SystemClock()`, reads the UTC
+wall clock. `FixedClock(at)` moves only when you call `clock.set(at)` or `clock.advance(timedelta)`, which
+suits tests and backfills. Any object whose `now()` returns a timezone-aware `datetime` works as a clock.
 
-A write fails with `ClockSkewError` if its system time isn't after the latest system time already on the
-timeline, so a skewed clock can't rewrite history out of order.
+A write raises `ClockSkewError` if its system time isn't later than the latest system time already on its
+timeline, so a clock that goes backwards can't record history out of order.
 
 ## Migrating the schema
 
@@ -49,23 +48,21 @@ fb.migrate(dry_run=True)              # the changes it would make, without makin
 fb.migrate(allow_destructive=True)    # also make changes that could invalidate existing data
 ```
 
-`migrate()` compares the model's types, and the library's own types and functions, with the database's
-schema, and makes the differences in one schema transaction. It returns the changes as `SchemaChange`s;
-`str(change)` is the TypeQL. Running it again changes nothing and returns `[]`.
+`migrate()` compares the schema the model needs, including the library's own types and functions, with the
+database's, and applies the differences in one schema transaction. It returns the changes as
+`SchemaChange`s, whose `str()` is the TypeQL. Run again, it finds nothing to change and returns `[]`.
 
-Types and functions the model doesn't declare are never touched, so other applications, and other models,
-can share the database. For the same reason, an entity type's `plays` for a fact the model doesn't declare
-is left alone.
+`migrate()` never touches types or functions the model doesn't declare, so other applications and models
+can share the database. Likewise, it leaves an entity type's `plays` alone for facts outside the model.
 
-- **Additive** changes are always made: new types, new `owns`, `relates` and `plays`, a looser `@card`, and
-  removing `@abstract`. None of these can invalidate existing data.
-- **Destructive** changes are everything else: removals, a tighter or different annotation, a new
-  supertype or value type, and making a type abstract. If there are any, `DestructiveChangeError` lists them
-  and nothing changes, unless `allow_destructive=True`. TypeDB still refuses a change that existing data
-  violates.
-- Some changes are never made, and raise `SchemaMismatchError` so you can make them by hand: turning an
-  entity type into a relation type, turning a role into a subject or back, and removing an attribute's value
-  type.
+- **Additive** changes are always applied: new types; new `owns`, `relates` and `plays`; a looser `@card`;
+  and removing `@abstract`. None of these can invalidate existing data.
+- **Destructive** changes are the rest: removals, a tighter or different annotation, a new supertype or value
+  type, and making a type abstract. Unless `allow_destructive=True`, `migrate()` raises
+  `DestructiveChangeError` listing them, and changes nothing. TypeDB still rejects any change that existing
+  data violates.
+- A few changes raise `SchemaMismatchError`, and must be made by hand: turning an entity type into a
+  relation type, turning a role into a subject or back, and removing an attribute's value type.
 
 ## Entities
 
@@ -75,19 +72,19 @@ fb.update(Person(person_id="P-1001", full_name="Alex Smyth"))          # overwri
 fb.load(alex)                                                          # Person(person_id="P-1001", ...)
 ```
 
-- `fb.insert(entity)` raises `EntityExistsError` if an entity with its key exists.
-- `fb.update(entity)` finds the stored entity by the key of the one given, and replaces its attributes with
-  the given ones. Entities aren't temporal, so the old values are gone. Only the attributes the class
-  declares change. It raises `EntityNotFoundError` if there's no such entity.
-- `fb.load(ref)` reads an entity's attributes, and raises `EntityNotFoundError` if it doesn't exist.
+- `fb.insert(entity)` raises `EntityExistsError` if an entity with the same key exists.
+- `fb.update(entity)` finds the stored entity with the same key, and replaces its attributes with the given
+  ones. Entities have no history, so the old values are lost. Only attributes the class declares are
+  changed. It raises `EntityNotFoundError` if there's no such entity.
+- `fb.load(ref)` returns the entity, or raises `EntityNotFoundError`.
 
-The entity's type must be in the model. Entities can also be written inside a
-[transaction](writing.md#transactions), together with facts about them.
+The entity's type must be in the model. To write entities in the same commit as facts about them, use a
+[transaction](writing.md#transactions).
 
 ## Checking a database
 
-Raw TypeQL writes can break the rules the library keeps. `fb.check()` runs every invariant query, and
-returns a `Violation` for each problem it finds, or `[]` for a consistent database:
+Raw TypeQL writes can break the library's invariants. `fb.check()` checks each invariant, and returns a
+`Violation` for each problem, or `[]` if the database is consistent:
 
 | `Invariant`       | Meaning                                                  |
 |:------------------|:---------------------------------------------------------|
@@ -95,15 +92,15 @@ returns a `Violation` for each problem it finds, or `[]` for a consistent databa
 | `SYSTEM_INTERVAL` | a version's `system-to` isn't after its `system-from`    |
 | `VALID_INTERVAL`  | a version's `valid-to` isn't after its `valid-from`      |
 
-A `Violation` has the `invariant`, the `fact_label` of the versions' type, and their `iids`. The checks need
-no model: they cover every fact type in the database.
+A `Violation` holds the `invariant`, the `fact_label` of the versions involved, and their `iids`. `check()`
+doesn't use the model: it covers every fact type in the database.
 
-The same check runs from the command line, for CI and scheduled jobs:
+The `bitemporal check` command runs the same checks, for CI or scheduled jobs:
 
 ```sh
 BITEMPORAL_PASSWORD=... bitemporal check --address localhost:1729 --database payroll --username admin [--tls]
 ```
 
-It prints each violation, and exits with 0 when the database is consistent, 1 when there are violations,
-and 2 for a usage error. The password comes from the environment, so it never appears in a process listing
-or the shell's history.
+It prints each violation, and exits with 0 if the database is consistent, 1 if there are violations, and 2
+on a usage error. It reads the password from `BITEMPORAL_PASSWORD`, so the password doesn't appear in
+process listings or shell history.

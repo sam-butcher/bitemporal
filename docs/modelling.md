@@ -32,24 +32,23 @@ class Employment(Fact):
 
 An `Entity` subclass is a TypeDB entity type. Every concrete entity type needs exactly one `Key[T]`
 attribute, which facts use to refer to it. Subclasses inherit their supertype's fields, so an abstract
-supertype can declare the key its subtypes share. `abstract=True` makes the type abstract: it can't be
+supertype can declare the key its subtypes share. `abstract=True` makes a type abstract: it can't be
 instantiated or referred to directly.
 
-Entity attributes are ordinary TypeDB attributes with no history.
+Entity attributes are plain TypeDB attributes, with no history.
 
 ## Facts
 
-A `Fact` subclass is a TypeDB relation type that subtypes `bitemporal-fact`. A fact's fields are of two
-kinds:
+A `Fact` subclass is a TypeDB relation type that subtypes `bitemporal-fact`. Each of its fields is either
+identity or content:
 
-- **Identity** says which timeline a fact belongs to. It's either one or more `Subject[E]` roles, or one
-  `FactId[T]` attribute for facts that no combination of role players identifies, such as an invoice
-  identified by its number. Identity can't change: it *is* the timeline.
-- **Content** is every other field. It's versioned: each write records new content over an interval of
-  valid time.
+- **Identity** says which timeline a fact belongs to, and never changes. It's either one or more
+  `Subject[E]` roles, or a single `FactId[T]` attribute for facts that no set of role players identifies,
+  such as an invoice identified by its number.
+- **Content** is every other field. Each write records new content over an interval of valid time.
 
-A `FactId` fact also needs at least one required `Role`, because TypeDB doesn't keep a relation with no role
-players. Fact types can't subclass other fact types.
+A `FactId` fact also needs at least one required `Role`, because TypeDB doesn't keep a relation that has no
+role players. A fact type can't subclass another fact type.
 
 ## Field types
 
@@ -67,54 +66,54 @@ players. Fact types can't subclass other fact types.
 | `FactId[T]` (facts only)                                           | an attribute that subtypes `fact-id`, copied onto every version              |
 | `class B(A)` for entities                                          | `entity b sub a`                                                             |
 
-A sequence's elements are distinct and kept sorted, as TypeDB stores them as a set. `None` and sequences go
+A sequence's elements are distinct and sorted, because TypeDB stores them as a set. `None` and `Sequence` go
 outside a marker: `Role[E] | None` and `Sequence[Role[E]]`, not `Role[E | None]`.
 
-Values are checked and converted when an instance is created: an `int` is accepted for a `float` or
-`Decimal` field, but a `bool` isn't accepted as a number, and infinite or NaN numbers are rejected.
+Values are checked and converted when an instance is created. An `int` is accepted for a `float` or
+`Decimal` field, but a `bool` isn't accepted as a number, and infinite and NaN values are rejected.
 Datetimes must be timezone-aware, and are converted to UTC.
 
 ## Names
 
-Labels are the class name in kebab-case and field names with `_` replaced by `-`. Override them with
-`class Employment(Fact, label="job")` and `daily_rate: float = Field(name="day-rate")`.
-`Field(name=...)` on a role sets the role's name.
+A type's label is its class name in kebab-case, and a field's label is its name with `_` replaced by `-`.
+Override them with `class Employment(Fact, label="job")` and `daily_rate: float = Field(name="day-rate")`.
+On a role, `Field(name=...)` sets the role's name.
 
 Some names are reserved:
 
-- Field names can't be the keyword arguments of the API (`valid_from`, `valid_to`, `system_from`,
-  `system_to`, `valid_at`, `known_at`, `on_gap`), or any attribute or method that every entity or fact has
-  (`typeql_label`, `tql`, `fields`, `content`, `identity`, `ref` and so on), which the field would hide.
-- Type labels can't be the base schema's types: `bitemporal-fact`, `fact-id` and the four timestamps.
+- A field can't be named after one of the API's keyword arguments (`valid_from`, `valid_to`, `system_from`,
+  `system_to`, `valid_at`, `known_at`, `on_gap`), or after anything every entity or fact already has
+  (`typeql_label`, `tql`, `fields`, `content`, `identity`, `ref` and so on), which it would hide.
+- A type can't use a base schema label: `bitemporal-fact`, `fact-id` or one of the four timestamps.
 - No role can be named `subject`.
 
 ## The model
 
 A fact base manages one `Model`: the entity and fact types its schema is generated from.
-`Model([Employment, Company])` also includes every role player of each fact and every supertype of each
-entity. Subtypes aren't discovered, so list any subtype that no fact refers to. Anywhere a model is
-accepted, a plain list of classes works too.
+`Model([Employment, Company])` also includes each fact's role players and each entity's supertypes.
+Subtypes aren't discovered, so list any subtype that no fact names. A plain list of classes works anywhere
+a model does.
 
 Building a model checks that no two types share a label, and that each attribute label has one value type
-across the whole model, because TypeQL attribute types are global. A `FactId` label can't also be an
+across the model, since TypeQL attribute types are global. A `FactId` label can't also be used by an
 ordinary attribute.
 
 ## Instances
 
-Entity and fact instances are immutable, and compare by value. Refer to an entity without loading it with
-`Person.ref("P-1001")`, which gives a `Ref`. Anywhere a role player is expected, an entity instance or a
-`Ref` works. Role players always come back as `Ref`s.
+Entity and fact instances are immutable, and compare by value. `Person.ref("P-1001")` returns a `Ref`,
+which refers to an entity without loading it. Wherever a role player is expected, an entity or a `Ref`
+works. Role players are always returned as `Ref`s.
 
 ```python
 Employment(employee=Person.ref("P-1001"), employer=Company.ref("Acme"), daily_rate=100)
 ```
 
-A fact's `identity()` and `content()` give its field values by name.
+A fact's `identity()` and `content()` return its field values by name.
 
 ## Generated schema
 
-`fb.schema()` returns the TypeQL the library defines for the model. For the example in the
-[overview](README.md#a-first-example):
+`fb.schema()` returns the TypeQL the library defines for the model. For the model in the
+[first example](README.md#a-first-example):
 
 ```typeql
 define
@@ -133,17 +132,20 @@ define
   ...
 ```
 
-It also defines the functions `holds-at`, `holds-as-of` and `overlapping-current-facts`, which your own
-queries can call ([accessing TypeQL](typeql.md)).
+The schema also defines the functions `holds-at`, `holds-as-of` and `overlapping-current-facts`, which your
+own queries can call (see [Accessing TypeQL](typeql.md)).
 
 ## Types from an existing schema
 
-Fact types can be named by their TypeQL label instead of a class: `fb.timeline("employment", employee=...)`.
-A label the model doesn't have is read from the database's schema, and a class is built for it, along with
-classes for any entity types its roles need. Built classes join the fact base's model. To get the class
-itself, use `Fact.from_schema(fb, "employment")`; a built entity class is `fb.model.entity_type("person")`,
-so `fb.model.entity_type("person").ref("P-1001")` refers to a person. A built class names each field after
-its label, so the attribute `day-rate` is the field `day_rate`.
+A fact type can be named by its TypeQL label instead of its class: `fb.timeline("employment", employee=...)`.
+If the model has no type with that label, the library reads it from the database's schema and builds a
+class for it, along with classes for the entity types its roles need. Built classes join the fact base's
+model.
 
-Only shapes the library could have generated itself are accepted; anything else raises
+- `Fact.from_schema(fb, "employment")` returns the built fact class.
+- `fb.model.entity_type("person")` returns a built entity class, so `fb.model.entity_type("person").ref("P-1001")`
+  refers to a person.
+- A built class names each field after its label: the attribute `day-rate` becomes the field `day_rate`.
+
+Only schema shapes the library could have generated are accepted; anything else raises
 `SchemaMismatchError`.
