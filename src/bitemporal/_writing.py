@@ -72,8 +72,9 @@ class TimelineChanges:
 def _check_clock(tx: Transaction, timeline: TimelineKey[Any], system_time: datetime) -> None:
     latest = _latest_system_time(tx, timeline)
     if latest is not None and system_time <= latest:
-        raise ClockSkewError(f"system time {system_time.isoformat()} is not after this timeline's latest "
-                             f"system time {latest.isoformat()}")
+        raise ClockSkewError(f"this write's system time, {system_time.isoformat()}, isn't later than the last write "
+                             f"to {timeline!r}, at {latest.isoformat()}. Each write to a timeline needs a later "
+                             "system time than the one before.")
 
 
 def _latest_system_time(tx: Transaction, timeline: TimelineKey[Any]) -> datetime | None:
