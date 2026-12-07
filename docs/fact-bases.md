@@ -72,11 +72,12 @@ fb.update(Person(person_id="P-1001", full_name="Alex Smyth"))          # overwri
 fb.load(alex)                                                          # Person(person_id="P-1001", ...)
 ```
 
-- `fb.insert(entity)` raises `EntityExistsError` if an entity with the same key exists.
+- `fb.insert(entity)` returns a [`Ref`](modelling.md#referring-to-entities) to the new entity, and raises
+  `EntityExistsError` if an entity with the same key exists.
 - `fb.update(entity)` finds the stored entity with the same key, and replaces its attributes with the given
   ones. Entities have no history, so the old values are lost. Only attributes the class declares are
   changed. It raises `EntityNotFoundError` if there's no such entity.
-- `fb.load(ref)` returns the entity, or raises `EntityNotFoundError`.
+- `fb.load(ref)` returns the entity a `Ref` refers to, or raises `EntityNotFoundError`.
 
 The entity's type must be in the model. To write entities in the same commit as facts about them, use a
 [transaction](writing.md#transactions).

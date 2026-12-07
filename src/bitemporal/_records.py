@@ -164,7 +164,12 @@ def coerce_one(field: FieldInfo, value: Any, field_path: str) -> Any:
     try:
         ref = to_ref(value)
     except TypeError as error:
-        raise InvalidFactError(f"{field_path}: {error}") from None
+        player: type[Entity] = field.players[0]  # role players are checked to be entity types
+        if len(field.players) == 1 and not player.is_abstract:
+            raise InvalidFactError(f"{field_path}: {error}; to refer to an entity by its key, use "
+                                   f"{player.__name__}.ref({value!r})") from None
+        raise InvalidFactError(f"{field_path}: {error}; to refer to an entity by its key, use its concrete "
+                               "type's .ref(key)") from None
     if not issubclass(ref.type, field.players):
         allowed = " | ".join(player.__name__ for player in field.players)
         raise InvalidFactError(f"{field_path}: expected a {allowed}, got {ref!r}")

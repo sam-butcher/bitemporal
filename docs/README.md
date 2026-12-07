@@ -25,7 +25,9 @@ time. Versions are never edited or deleted. A write closes the versions it chang
 inserts new ones. At any system time, the believed versions of a timeline don't overlap in valid time.
 
 An **entity** is something facts are about, such as a person or a company. Entities have no history:
-updating one overwrites its attributes. Anything that needs history belongs in a fact.
+updating one overwrites its attributes. Anything that needs history belongs in a fact. Facts refer to
+entities by key: `Person.ref("P-1001")` refers to the person whose key is `"P-1001"` (see [referring to
+entities](modelling.md#referring-to-entities)).
 
 Intervals are half-open, `[start, end)`, and an end of `None` means open-ended. Times passed to the library
 must be timezone-aware `datetime`s; naive datetimes and plain `date`s are rejected. Times come back in UTC.
@@ -56,7 +58,7 @@ def utc(*args):
 with FactBase.connect("localhost:1729", database="payroll", model=[Employment],
                       username="admin", password="...") as fb:
     fb.migrate()
-    alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))
+    alex = fb.insert(Person(person_id="P-1001", full_name="Alex Smith"))   # Person.ref("P-1001")
     acme = fb.insert(Company(name="Acme"))
 
     emp = fb.timeline(Employment, employee=alex)

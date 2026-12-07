@@ -7,6 +7,9 @@ handle, which you get from its fact type and identity:
 emp = fb.timeline(Employment, employee=alex)
 ```
 
+Here `alex` is a person, or a [reference](modelling.md#referring-to-entities) to one, such as
+`Person.ref("P-1001")`.
+
 A write closes the versions it changes, at its system time, and inserts their replacements. Versions whose
 content it doesn't change are left alone, so a write that changes nothing records nothing. Adjacent versions
 are never merged, even if their content ends up equal.

@@ -100,15 +100,26 @@ ordinary attribute.
 
 ## Instances
 
-Entity and fact instances are immutable, and compare by value. `Person.ref("P-1001")` returns a `Ref`,
-which refers to an entity without loading it. Wherever a role player is expected, an entity or a `Ref`
-works. Role players are always returned as `Ref`s.
+Entity and fact instances are immutable, and compare by value. A fact's `identity()` and `content()`
+return its field values by name.
+
+## Referring to entities
+
+Facts refer to entities by key. `Person.ref("P-1001")` returns a `Ref` to the person whose key is
+`"P-1001"`, without reading the database. Wherever a role player is expected, in a fact's fields, a
+timeline's identity or a `find` filter, pass either the entity or a `Ref` to it:
 
 ```python
 Employment(employee=Person.ref("P-1001"), employer=Company.ref("Acme"), daily_rate=100)
 ```
 
-A fact's `identity()` and `content()` return its field values by name.
+- `fb.insert(entity)` returns a `Ref` to the entity it inserted.
+- `fb.load(ref)` reads the entity a `Ref` refers to.
+- Facts read from the database hold `Ref`s for their role players.
+- An abstract type has no `ref`: use the entity's concrete type, such as `Company.ref("Acme")` rather than
+  `Organisation.ref("Acme")`.
+- Making a `Ref` doesn't check that the entity exists. A write that refers to a missing entity raises
+  `EntityNotFoundError`.
 
 ## Generated schema
 
