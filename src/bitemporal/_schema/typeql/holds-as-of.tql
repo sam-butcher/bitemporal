@@ -1,0 +1,6 @@
+  fun holds-as-of($f: bitemporal-fact, $vt: datetime-tz, $tt: datetime-tz) -> boolean:
+    match
+      $f has valid-from $vf, has system-from $sf;
+      $vf <= $vt;  not { $f has valid-to  $vto; $vto <= $vt; };
+      $sf <= $tt;  not { $f has system-to $sto; $sto <= $tt; };
+    return check;

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    env:
+      BITEMPORAL_TEST_TYPEDB: 127.0.0.1:1729
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The driver's protocol must match the server's minor version (see pyproject.toml).
+      - uses: typedb/setup-typedb@1.0.1
+        with:
+          typedb_version: 3.15.0
+
+      - name: Install
+        run: pip install -e '.[dev]'
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Type-check
+        run: mypy
+
+      # setup-typedb starts the server in the background without waiting for it.
+      - name: Wait for TypeDB
+        run: timeout 60 bash -c 'until (echo > /dev/tcp/127.0.0.1/1729) 2>/dev/null; do sleep 1; done'
+
+      - name: Test
+        run: pytest -q

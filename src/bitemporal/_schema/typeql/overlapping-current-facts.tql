@@ -1,0 +1,12 @@
+  fun overlapping-current-facts() -> { bitemporal-fact, bitemporal-fact }:
+    match
+      $type sub bitemporal-fact;
+      $a isa! $type, has valid-from $a-vf;
+      $b isa! $type, has valid-from $b-vf;
+      not { $a is $b; };
+      SAME_TIMELINE;
+      not { $a has system-to $a-st; };
+      not { $b has system-to $b-st; };
+      not { $b has valid-to $b-vto; $b-vto <= $a-vf; };
+      not { $a has valid-to $a-vto; $a-vto <= $b-vf; };
+    return { $a, $b };
