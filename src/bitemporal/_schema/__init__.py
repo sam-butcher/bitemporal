@@ -11,6 +11,8 @@ from .._records import Entity, Fact
 from .definitions import Definition, SchemaDefinitions, parse_schema
 
 OVERLAP_FUNCTION = "overlapping-current-facts"
+# Writes check one timeline for overlaps with their own query, _queries.overlapping_versions_query, which
+# repeats this function's overlap condition: change both together.
 FUNCTION_NAMES = ("holds-as-of", "holds-at", OVERLAP_FUNCTION)
 """The functions the library defines. Migration changes these, and no others."""
 
