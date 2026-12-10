@@ -36,7 +36,9 @@ TIMESTAMP_LABELS = (VALID_FROM, VALID_TO, SYSTEM_FROM, SYSTEM_TO)
 BASE_FACT_LABEL = "bitemporal-fact"
 FACT_ID_LABEL = "fact-id"
 SUBJECT_ROLE = "subject"
-RESERVED_LABELS = frozenset({*TIMESTAMP_LABELS, BASE_FACT_LABEL, FACT_ID_LABEL})
+TIMELINE_LOCK_LABEL, TIMELINE_KEY_LABEL, LAST_WRITE_LABEL = "timeline-lock", "timeline-key", "last-write"
+RESERVED_LABELS = frozenset({*TIMESTAMP_LABELS, BASE_FACT_LABEL, FACT_ID_LABEL,
+                             TIMELINE_LOCK_LABEL, TIMELINE_KEY_LABEL, LAST_WRITE_LABEL})
 """The types the base schema defines. Type labels are global in TypeQL, so no model type can use them."""
 
 

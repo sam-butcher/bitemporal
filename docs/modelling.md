@@ -84,7 +84,8 @@ Some names are reserved:
 - A field can't be named after one of the API's keyword arguments (`valid_from`, `valid_to`, `system_from`,
   `system_to`, `valid_at`, `known_at`, `on_gap`), or after anything every entity or fact already has
   (`typeql_label`, `tql`, `fields`, `content`, `identity`, `ref` and so on), which it would hide.
-- A type can't use a base schema label: `bitemporal-fact`, `fact-id` or one of the four timestamps.
+- A type can't use a base schema label: `bitemporal-fact`, `fact-id`, one of the four timestamps,
+  `timeline-lock`, `timeline-key` or `last-write`.
 - No role can be named `subject`.
 
 ## The model
@@ -130,10 +131,12 @@ Employment(employee=Person.ref("P-1001"), employer=Company.ref("Acme"), daily_ra
 define
   attribute valid-from, value datetime-tz;    # and valid-to, system-from, system-to
   attribute fact-id @abstract;
+  attribute timeline-key, value string; attribute last-write, value datetime-tz;
   relation bitemporal-fact @abstract,
     relates subject @card(0..),
     owns valid-from @card(1..1), owns valid-to @card(0..1),
     owns system-from @card(1..1), owns system-to @card(0..1);
+  entity timeline-lock, owns timeline-key @key, owns last-write @card(1..1);
 
   relation employment sub bitemporal-fact,
     relates employee as subject @card(1..1),

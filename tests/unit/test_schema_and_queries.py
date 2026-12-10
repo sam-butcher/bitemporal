@@ -8,6 +8,7 @@ from bitemporal import Entity, Fact, FactId, Field, Key, Model, Role, Subject
 from bitemporal._driver import _error_codes
 from bitemporal._queries import (
     literal,
+    timeline_lock_key,
     timeline_pattern,
 )
 from bitemporal._records import TimelineKey
@@ -114,6 +115,23 @@ def test_timeline_pattern():
         '  $s1 isa club, has club-id "C";')
 
 
+class Manager(Person):
+    pass
+
+
+class Supervision(Fact):
+    manager: Subject[Person]
+    report: Subject[Person]
+
+
+def test_timeline_lock_key():
+    assert timeline_lock_key(TimelineKey(Membership, {"member": Person.ref("P-1"), "club": Club.ref("C")})) == (
+        'membership club=club:"C" member=person:"P-1"')
+    # one entity, whichever type its Ref names
+    assert timeline_lock_key(TimelineKey(Supervision, {"manager": Manager.ref("P-1"), "report": Person.ref("P-2")})) \
+        == timeline_lock_key(TimelineKey(Supervision, {"manager": Person.ref("P-1"), "report": Person.ref("P-2")}))
+
+
 def test_error_codes_are_read_from_messages():
     error = Exception("[STC2] Commit failed with isolation conflict.\nCaused: [SST1] Snapshot commit failed.")
     assert _error_codes(error) == {"STC2", "SST1"}
@@ -149,6 +167,7 @@ class Trade(Fact):
 def test_a_fact_id_subtypes_the_abstract_fact_id_attribute():
     assert "attribute trade-id sub fact-id, value string;" in domain_schema(Model([Trade]))
     assert timeline_pattern(TimelineKey(Trade, {"trade_id": "T-1"})) == '$f isa! trade, has trade-id "T-1";'
+    assert timeline_lock_key(TimelineKey(Trade, {"trade_id": "T-1"})) == 'trade trade-id="T-1"'
 
 
 def test_the_overlap_function_matches_timelines_in_the_ways_the_database_s_facts_are_identified():

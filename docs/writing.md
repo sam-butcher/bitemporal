@@ -100,6 +100,6 @@ Using a transaction outside its `with` block raises `RuntimeError`.
 - The clock must have moved on since the timeline's last write, or the write raises `ClockSkewError`.
 - The timeline's current versions must not overlap in valid time after the write, or the write is rolled
   back with `OverlapError`. Correct writes can't cause this; it catches data that is already corrupt.
-- If a concurrent transaction changed the same versions, the commit raises `ConcurrentWriteError`, and the
-  write can be retried. Concurrent writes into the same gap in valid time aren't detected; `fb.check()`
-  finds the overlaps they leave.
+- If a concurrent transaction wrote to the same timeline, the commit raises `ConcurrentWriteError`, and
+  the write can be retried. Every write updates its timeline's lock, a `timeline-lock` entity, so two
+  writes to one timeline conflict even when they change different parts of its valid time.

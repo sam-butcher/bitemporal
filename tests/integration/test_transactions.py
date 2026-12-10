@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from bitemporal import EntityNotFoundError, GapError
+from bitemporal import ConcurrentWriteError, EntityNotFoundError, GapError
 
 from .conftest import utc
 from .test_library import MODEL, Employment, Government, Person
@@ -53,6 +53,25 @@ def test_writes_are_only_seen_after_the_commit(fb, people):
         tx.timeline(Employment, employee=alex).put(employer=uk, daily_rate=1, valid_from=utc(2026, 1, 1))
         assert len(emp.history()) == 0
     assert len(emp.history()) == 1
+
+
+def test_concurrent_writes_to_one_timeline_conflict_even_when_they_change_no_version_in_common(fb, people):
+    alex, _, uk = people
+    with pytest.raises(ConcurrentWriteError), fb.transaction() as first:
+        with fb.transaction() as second:  # commits while the first is open
+            second.timeline(Employment, employee=alex).put(employer=uk, daily_rate=1, valid_from=utc(2026, 1, 1))
+        # the first's snapshot predates the second's write, so it sees an empty timeline
+        first.timeline(Employment, employee=alex).put(employer=uk, daily_rate=2, valid_from=utc(2026, 6, 1))
+    assert [v.daily_rate for v in fb.timeline(Employment, employee=alex).history()] == [1.0]
+
+
+def test_concurrent_writes_to_different_timelines_both_commit(fb, people):
+    alex, sam, uk = people
+    with fb.transaction() as first:
+        with fb.transaction() as second:
+            second.timeline(Employment, employee=alex).put(employer=uk, daily_rate=1, valid_from=utc(2026, 1, 1))
+        first.timeline(Employment, employee=sam).put(employer=uk, daily_rate=2, valid_from=utc(2026, 1, 1))
+    assert len(fb.timeline(Employment, employee=sam).history()) == 1
 
 
 def test_an_exception_in_the_block_writes_nothing(fb, people):

@@ -1,5 +1,5 @@
 """Writing one timeline inside a transaction: the clock guard, planning changes in memory, and writing
-the net result with its overlap check."""
+the net result with its lock and overlap check."""
 
 from __future__ import annotations
 
@@ -49,6 +49,7 @@ class TimelineChanges:
         plan = self._overlay.net_plan()
         if plan.is_empty:
             return False
+        _driver.rows(self._tx, _queries.lock_timeline_query(self._timeline, self._system_time))
         self._write(plan)
         self._check_no_overlaps()
         return True

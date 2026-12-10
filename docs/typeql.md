@@ -64,7 +64,8 @@ open-ended. You can query and write this data with plain TypeQL.
 
 The library doesn't check raw writes. A raw write to fact versions can break its invariants, for instance by
 leaving versions that overlap, or by editing a version in place. `fb.check()` finds such problems (see
-[checking a database](fact-bases.md#checking-a-database)).
+[checking a database](fact-bases.md#checking-a-database)). Raw writes also don't update the timeline's
+`timeline-lock`, so a library write running at the same time won't conflict with them.
 
 ## 4. The driver
 

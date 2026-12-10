@@ -12,7 +12,18 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from ._fields import BASE_FACT_LABEL, SYSTEM_FROM, SYSTEM_TO, VALID_FROM, VALID_TO, Cardinality, FieldInfo
+from ._fields import (
+    BASE_FACT_LABEL,
+    LAST_WRITE_LABEL,
+    SYSTEM_FROM,
+    SYSTEM_TO,
+    TIMELINE_KEY_LABEL,
+    TIMELINE_LOCK_LABEL,
+    VALID_FROM,
+    VALID_TO,
+    Cardinality,
+    FieldInfo,
+)
 
 if TYPE_CHECKING:
     from ._filters import ResolvedComparison
@@ -287,6 +298,30 @@ def _new_version_statement(variable: str, timeline: TimelineKey[Any], version: N
     ownerships.append(f"has {SYSTEM_FROM} {literal(system_from)}")
     head = f"{variable} isa {timeline.fact_type.typeql_label}, links ({', '.join(links)})"
     return head + ",\n    " + ",\n    ".join(ownerships) + ";"
+
+
+def timeline_lock_key(timeline: TimelineKey[Any]) -> str:
+    """The timeline's identity as one string, such as ``employment employee=person:"P-1"``: the fact type,
+    then each identity field's label and value, in label order. A role's value is the entity's key, under
+    the type that declares the key, so the key is the same whichever type a ``Ref`` to the entity names."""
+    parts = []
+    for name, field in timeline.fact_type.identity_fields().items():
+        value = timeline.identity[name]
+        if field.is_role:
+            key = value.type.key_field()
+            parts.append((field.label, f"{key.declared_by.typeql_label}:{literal(value.key, key.value_type)}"))
+        else:
+            parts.append((field.label, literal(value, field.value_type)))
+    return " ".join([timeline.fact_type.typeql_label, *(f"{label}={value}" for label, value in sorted(parts))])
+
+
+def lock_timeline_query(timeline: TimelineKey[Any], system_time: datetime) -> str:
+    """Create the timeline's lock, or set its last write to ``system_time``. Every write to the timeline
+    changes its lock, so TypeDB rejects the second of two concurrent writes to it, even when the writes
+    change no version in common."""
+    key = literal(timeline_lock_key(timeline))
+    return (f"put $lock isa {TIMELINE_LOCK_LABEL}, has {TIMELINE_KEY_LABEL} {key};\n"
+            f"update $lock has {LAST_WRITE_LABEL} {literal(system_time)};")
 
 
 def splice_query(timeline: TimelineKey[Any], close_iids: Sequence[str], new_versions: Sequence[NewVersion],

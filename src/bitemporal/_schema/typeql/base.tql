@@ -4,6 +4,8 @@ define
   attribute system-from, value datetime-tz;
   attribute system-to,   value datetime-tz;
   attribute fact-id @abstract;
+  attribute timeline-key, value string;
+  attribute last-write,   value datetime-tz;
 
   relation bitemporal-fact @abstract,
     relates subject @card(0..),
@@ -11,3 +13,7 @@ define
     owns valid-to    @card(0..1),
     owns system-from @card(1..1),
     owns system-to   @card(0..1);
+
+  entity timeline-lock,
+    owns timeline-key @key,
+    owns last-write   @card(1..1);
