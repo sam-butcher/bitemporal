@@ -41,7 +41,9 @@ def policy(score: int) -> Decimal:
     return Decimal(50_000) if score >= 700 else Decimal(10_000)
 
 
-DATABASE = "agent-decisions-demo"
+SCORED = utc(2026, 6, 1)  # the day the bureau scored the customers
+
+DATABASE = os.environ.get("TYPEDB_DATABASE", "agent-decisions-demo")
 clock = FixedClock(utc(2026, 6, 1, 9))  # system time; a live system would use the default SystemClock
 fb = FactBase.connect(os.environ.get("TYPEDB_ADDRESS", "localhost:1729"), database=DATABASE,
                       model=[RiskScore, CreditLimit], username=os.environ.get("TYPEDB_USERNAME", "admin"),
@@ -67,8 +69,8 @@ with fb.transaction() as tx:
     quill = tx.insert(Customer(customer_id="C-2", name="Quill Studio"))
     agent = tx.insert(Agent(agent_id="credit-agent-v3"))
     reviewer = tx.insert(Reviewer(reviewer_id="r.okafor"))
-    tx.timeline(RiskScore, customer=harbor).put(score=720, valid_from=tx.system_time)
-    tx.timeline(RiskScore, customer=quill).put(score=640, valid_from=tx.system_time)
+    tx.timeline(RiskScore, customer=harbor).put(score=720, valid_from=SCORED)
+    tx.timeline(RiskScore, customer=quill).put(score=640, valid_from=SCORED)
 
 # --- June 2: the agent sets each customer's credit limit -----------------------------------------------------
 
@@ -87,18 +89,18 @@ agent_decides(quill)
 # --- June 9: the bureau corrects Harbor's score, back to June 1 ----------------------------------------------
 
 clock.set(utc(2026, 6, 9, 14))
-fb.timeline(RiskScore, customer=harbor).put(score=610, valid_from=utc(2026, 6, 1, 9))
+fb.timeline(RiskScore, customer=harbor).put(score=610, valid_from=SCORED)
 
 # --- June 10: a reviewer audits the agent's decisions ------------------------------------------------------
 
 clock.set(utc(2026, 6, 10, 11))
 print("Agent decisions, checked against the inputs as known then and as known now:")
 for limits in fb.timelines(CreditLimit):
-    for decision in limits.audit():
-        if decision.decided_by.type is not Agent or decision.system.start != decision.valid.start:
-            continue  # only the agent's original decisions, not re-recorded copies
+    for decision in limits.history():
+        if decision.decided_by.type is not Agent:
+            continue
         scores = fb.timeline(RiskScore, customer=decision.customer)
-        then = scores.get(valid_at=decision.valid.start, known_at=decision.system.start).score
+        then = scores.get(valid_at=decision.valid.start, known_at=decision.valid.start).score
         now = scores.get(valid_at=decision.valid.start).score
         verdict = "ok" if policy(now) == decision.limit else f"policy now gives {policy(now):,.0f}"
         print(f"  {name(decision.customer):<14}{decision.limit:>8,.0f}  "

@@ -13,8 +13,8 @@ pip install -e .    # from the repository root
 TYPEDB_ADDRESS=localhost:1729 python examples/agent-decisions/decisions.py
 ```
 
-`TYPEDB_USERNAME` and `TYPEDB_PASSWORD` default to `admin` and `password`. The script recreates the
-`agent-decisions-demo` database on each run, and leaves it there to explore.
+`TYPEDB_USERNAME`, `TYPEDB_PASSWORD` and `TYPEDB_DATABASE` default to `admin`, `password` and
+`agent-decisions-demo`. The script recreates the database on each run, and leaves it there to explore.
 
 ## The model
 
@@ -31,8 +31,8 @@ class CreditLimit(Fact):
     rationale: str
 ```
 
-A decision is a version of a customer's `CreditLimit`. It records who made it and why. Its valid time is
-when the limit is in force, and its system time is when the decision was recorded. The demo sets the clock
+Each decision sets a customer's `CreditLimit`, and records who made it and why. It takes effect when it's
+made, so its valid time starts at the moment of the decision. The demo sets the clock
 by hand, with a `FixedClock`, so that each write has the system time of the moment it happened.
 
 ## The agent decides
@@ -55,16 +55,16 @@ written with a past `valid_from`, so the record now says the score was 610 on Ju
 the 720 that was believed then:
 
 ```python
-fb.timeline(RiskScore, customer=harbor).put(score=610, valid_from=utc(2026, 6, 1, 9))
+fb.timeline(RiskScore, customer=harbor).put(score=610, valid_from=SCORED)
 ```
 
 ## The review
 
-For each of the agent's decisions, the reviewer reads the score the decision was based on twice: as known
-when the decision was recorded, and as known now. `known_at` is the only difference:
+For each of the agent's decisions in the current record, the reviewer reads the score it was based on
+twice: as known at the moment of the decision, and as known now. `known_at` is the only difference:
 
 ```python
-then = scores.get(valid_at=decision.valid.start, known_at=decision.system.start).score
+then = scores.get(valid_at=decision.valid.start, known_at=decision.valid.start).score
 now = scores.get(valid_at=decision.valid.start).score
 ```
 

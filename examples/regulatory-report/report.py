@@ -26,7 +26,7 @@ class Exposure(Fact):
 THRESHOLD = Decimal(25_000_000)  # a large exposure, for this report
 QUARTER_END = utc(2026, 3, 31, 17)  # close of business on the last day of Q1
 
-DATABASE = "regulatory-report-demo"
+DATABASE = os.environ.get("TYPEDB_DATABASE", "regulatory-report-demo")
 clock = FixedClock(utc(2026, 1, 5, 9))  # system time; a live system would use the default SystemClock
 fb = FactBase.connect(os.environ.get("TYPEDB_ADDRESS", "localhost:1729"), database=DATABASE, model=[Exposure],
                       username=os.environ.get("TYPEDB_USERNAME", "admin"),
@@ -98,7 +98,7 @@ print_report("Restated with what is known today:", restated)
 
 print("What changed about Q1 end since filing, and when we learned it:")
 for then, now in fb.diff(Exposure, valid_at=QUARTER_END, known_at=(filed_at, None)):
-    print(f"  {name(now.counterparty):<16}{then.amount:>14,.0f} -> {now.amount:,.0f}, "
-          f"recorded {day(now.system.start)}")
+    learned = fb.timeline(Exposure, counterparty=now.counterparty).believed_since(valid_at=QUARTER_END)
+    print(f"  {name(now.counterparty):<16}{then.amount:>14,.0f} -> {now.amount:,.0f}, recorded {day(learned)}")
 
 fb.close()

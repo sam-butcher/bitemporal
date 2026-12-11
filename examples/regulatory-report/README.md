@@ -12,8 +12,8 @@ pip install -e .    # from the repository root
 TYPEDB_ADDRESS=localhost:1729 python examples/regulatory-report/report.py
 ```
 
-`TYPEDB_USERNAME` and `TYPEDB_PASSWORD` default to `admin` and `password`. The script recreates the
-`regulatory-report-demo` database on each run, and leaves it there to explore.
+`TYPEDB_USERNAME`, `TYPEDB_PASSWORD` and `TYPEDB_DATABASE` default to `admin`, `password` and
+`regulatory-report-demo`. The script recreates the database on each run, and leaves it there to explore.
 
 ## The model
 
@@ -102,13 +102,14 @@ Restated with what is known today:
 
 ## What changed, and when
 
-`diff` compares the two beliefs about the quarter's close, and returns each exposure that differs. Each
-current version's system start says when the correction was recorded:
+`diff` compares the two beliefs about the quarter's close, and returns each exposure that differs.
+`believed_since` says when today's belief about the quarter's close was first recorded: the day of the
+correction.
 
 ```python
 for then, now in fb.diff(Exposure, valid_at=QUARTER_END, known_at=(filed_at, None)):
-    print(f"  {name(now.counterparty):<16}{then.amount:>14,.0f} -> {now.amount:,.0f}, "
-          f"recorded {day(now.system.start)}")
+    learned = fb.timeline(Exposure, counterparty=now.counterparty).believed_since(valid_at=QUARTER_END)
+    print(f"  {name(now.counterparty):<16}{then.amount:>14,.0f} -> {now.amount:,.0f}, recorded {day(learned)}")
 ```
 
 ```text
