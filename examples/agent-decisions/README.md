@@ -9,7 +9,7 @@ read as they stood at any moment.
 Run it against a TypeDB 3.15 server:
 
 ```sh
-pip install -e .    # from the repository root
+pip install typedb-bitemporal
 TYPEDB_ADDRESS=localhost:1729 python examples/agent-decisions/decisions.py
 ```
 
