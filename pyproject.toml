@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "bitemporal"
+name = "typedb-bitemporal"
 version = "0.1.0"
 description = "Enforced bitemporal facts on TypeDB, without writing TypeQL"
 readme = "README.md"
