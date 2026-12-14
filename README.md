@@ -8,6 +8,15 @@ so you can always ask what was believed at any point in the past.
 
 Status: early development.
 
+## Install
+
+```sh
+pip install typedb-bitemporal
+```
+
+The package imports as `bitemporal`. It needs Python 3.11 or later, and a TypeDB 3.15 server: the driver's
+version must match the server's minor version.
+
 ## Example
 
 ```python

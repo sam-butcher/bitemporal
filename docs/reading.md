@@ -63,7 +63,7 @@ sequence of `Version`s, so it can be indexed, sliced and iterated. It also has:
 - **`to_rows()`**: one dict per version, with each field's value, then `valid_from`, `valid_to`,
   `system_from` and `system_to`.
 - **`to_pandas()`**: the rows as a pandas DataFrame, with UTC timestamps and `NaT` for open ends. It needs
-  pandas: `pip install 'bitemporal[pandas]'`.
+  pandas: `pip install 'typedb-bitemporal[pandas]'`.
 
 ```python
 cover = fb.timeline(Cover, consumer=jay).history()
