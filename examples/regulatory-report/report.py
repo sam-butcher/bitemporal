@@ -70,7 +70,7 @@ fb.timeline(Exposure, counterparty=cedar).patch(amount=Decimal(12_000_000), vali
 
 clock.set(utc(2026, 4, 10, 9))
 filed_at = clock.now()
-filed = fb.snapshot(valid_at=QUARTER_END).find(Exposure, where=F.amount >= THRESHOLD)
+filed = fb.find(Exposure, valid_at=QUARTER_END, where=F.amount >= THRESHOLD)
 print_report(f"Large exposures at Q1 end, as filed on {day(filed_at)}:", filed)
 
 # --- After filing: two corrections and a downgrade ---------------------------------------------------------
@@ -89,11 +89,11 @@ fb.timeline(Exposure, counterparty=cedar).patch(amount=Decimal(40_000_000), vali
 
 clock.set(utc(2026, 5, 10, 9))
 
-reproduced = fb.snapshot(valid_at=QUARTER_END, known_at=filed_at).find(Exposure, where=F.amount >= THRESHOLD)
+reproduced = fb.find(Exposure, valid_at=QUARTER_END, known_at=filed_at, where=F.amount >= THRESHOLD)
 assert [v.fact for v in reproduced] == [v.fact for v in filed]  # the same facts; some superseded since
 print_report("Reproduced today, as known at filing:", reproduced)
 
-restated = fb.snapshot(valid_at=QUARTER_END).find(Exposure, where=F.amount >= THRESHOLD)
+restated = fb.find(Exposure, valid_at=QUARTER_END, where=F.amount >= THRESHOLD)
 print_report("Restated with what is known today:", restated)
 
 print("What changed about Q1 end since filing, and when we learned it:")

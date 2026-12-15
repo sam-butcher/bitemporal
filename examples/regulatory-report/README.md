@@ -40,7 +40,7 @@ quarter's close, as known at the time of filing:
 
 ```python
 filed_at = clock.now()
-filed = fb.snapshot(valid_at=QUARTER_END).find(Exposure, where=F.amount >= THRESHOLD)
+filed = fb.find(Exposure, valid_at=QUARTER_END, where=F.amount >= THRESHOLD)
 ```
 
 ```text
@@ -70,11 +70,11 @@ delete it.
 
 ## What was filed
 
-A snapshot with `known_at=filed_at` ignores everything recorded after the filing, so it reproduces the
+A read with `known_at=filed_at` ignores everything recorded after the filing, so it reproduces the
 report exactly:
 
 ```python
-reproduced = fb.snapshot(valid_at=QUARTER_END, known_at=filed_at).find(Exposure, where=F.amount >= THRESHOLD)
+reproduced = fb.find(Exposure, valid_at=QUARTER_END, known_at=filed_at, where=F.amount >= THRESHOLD)
 ```
 
 ```text
@@ -90,7 +90,7 @@ Cedar now counts as a large exposure because its repayment came after the quarte
 downgrade doesn't appear, because it took effect after the quarter:
 
 ```python
-restated = fb.snapshot(valid_at=QUARTER_END).find(Exposure, where=F.amount >= THRESHOLD)
+restated = fb.find(Exposure, valid_at=QUARTER_END, where=F.amount >= THRESHOLD)
 ```
 
 ```text
