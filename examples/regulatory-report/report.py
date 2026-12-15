@@ -73,7 +73,7 @@ filed_at = clock.now()
 filed = fb.snapshot(valid_at=QUARTER_END).find(Exposure, where=F.amount >= THRESHOLD)
 print_report(f"Large exposures at Q1 end, as filed on {day(filed_at)}:", filed)
 
-# --- After filing: corrections arrive ------------------------------------------------------------------------
+# --- After filing: two corrections and a downgrade ---------------------------------------------------------
 
 clock.set(utc(2026, 4, 20, 9))  # a trade booked late: Alder's exposure rose on March 28
 fb.timeline(Exposure, counterparty=alder).patch(amount=Decimal(45_000_000), valid_from=utc(2026, 3, 28))

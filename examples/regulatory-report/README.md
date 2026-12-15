@@ -1,7 +1,7 @@
 # A regulatory report as of a past date
 
-A bank files a quarterly report of its large exposures: counterparties it's owed at least €25m by at the
-end of the quarter. After filing, corrections arrive. The regulator then asks two questions: what exactly
+A bank files a quarterly report of its large exposures: counterparties that owe it at least €25m at the end
+of the quarter. After filing, corrections arrive. The regulator then asks two questions: what exactly
 did you file, and what should you have filed? Answering both needs every past belief kept, not just the
 latest one.
 
@@ -49,9 +49,9 @@ Large exposures at Q1 end, as filed on Apr 10:
   Birch Logistics     27,000,000  BBB
 ```
 
-## Corrections after filing
+## After filing
 
-Three things are recorded after the filing. Two of them change what was true during the quarter:
+Three changes are recorded after the filing. Two of them correct what was true during the quarter:
 
 ```python
 clock.set(utc(2026, 4, 20, 9))  # a trade booked late: Alder's exposure rose on March 28
@@ -65,7 +65,7 @@ fb.timeline(Exposure, counterparty=cedar).patch(amount=Decimal(40_000_000), vali
                                                 valid_to=utc(2026, 4, 2))
 ```
 
-Each correction is a write with a past `valid_from`. It supersedes what was believed before, but doesn't
+Each is a write with a past `valid_from`. It supersedes what was believed before, but doesn't
 delete it.
 
 ## What was filed

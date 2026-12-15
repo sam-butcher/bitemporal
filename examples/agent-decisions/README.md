@@ -32,8 +32,8 @@ class CreditLimit(Fact):
 ```
 
 Each decision sets a customer's `CreditLimit`, and records who made it and why. It takes effect when it's
-made, so its valid time starts at the moment of the decision. The demo sets the clock
-by hand, with a `FixedClock`, so that each write has the system time of the moment it happened.
+made, so its valid time starts at the moment of the decision. The demo sets the clock by hand, with a
+`FixedClock`, so that each write has the system time of the moment it happened.
 
 ## The agent decides
 
@@ -99,8 +99,8 @@ Harbor Bakery's credit limit, every version ever recorded:
 ```
 
 - The first row is the agent's decision as recorded on June 2: open-ended, and superseded by the review.
-- The second is the same decision, re-recorded by the review with its end date. The review closes the open-
-  ended version and records what's still true of it, so the agent's decision and rationale stay in the
+- The second is the same decision, re-recorded by the review with its end date. The review closes the
+  open-ended version and records what's still true of it, so the agent's decision and rationale stay in the
   current record.
 - The third is the reviewer's decision.
 
