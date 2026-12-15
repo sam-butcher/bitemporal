@@ -1,6 +1,6 @@
-# bitemporal documentation
+# typedb-bitemporal documentation
 
-`bitemporal` stores facts in TypeDB with two kinds of time, and enforces the rules that keep them
+`typedb-bitemporal` stores facts in TypeDB with two kinds of time, and enforces the rules that keep them
 consistent. You model and query bitemporal data in Python, without writing TypeQL.
 
 - [Defining a model](modelling.md): entities, facts, and the TypeQL schema generated from them.

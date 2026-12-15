@@ -1,4 +1,4 @@
-# bitemporal
+# typedb-bitemporal
 
 Enforced bitemporal facts on [TypeDB](https://typedb.com), without writing TypeQL.
 
